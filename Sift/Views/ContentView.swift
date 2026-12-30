@@ -243,6 +243,8 @@ private struct Sidebar: View {
     // Each section folds; the choice is remembered.
     @AppStorage("sidebar.themes") private var showThemes = true
     @AppStorage("sidebar.feeds") private var showFeeds = true
+    // Read here so a new order redraws the sidebar; `model.feeds(inFolder:)` sorts.
+    @AppStorage(FeedSort.key) private var feedSort = FeedSort.name
     // Folder names typed in the New Folder and Rename alerts.
     @State private var folderDraft = ""
     @State private var newFolderFor: String?
@@ -256,9 +258,10 @@ private struct Sidebar: View {
     var body: some View {
         List(selection: $selection) {
             // Feeds: Today, then followed feeds like a reader (folders, then
-            // feeds without one). No unread counts. Always shown, so following
+            // feeds without one). No unread counts: each row says how long ago the
+            // feed last posted. Always shown, so following
             // is one click away; a link dropped here is followed.
-            Section("Feeds", isExpanded: $showFeeds) {
+            Section(isExpanded: $showFeeds) {
                 if !model.state.feeds.isEmpty {
                     // What your feeds offer, as a digest that ends. Not a source:
                     // nothing here is saved until you keep it.
@@ -289,7 +292,7 @@ private struct Sidebar: View {
                         ForEach(model.feeds(inFolder: folder)) { feedRow($0) }
                     } label: {
                         Label {
-                            HStack { Text(folder); Spacer(); count(model.feedCount(folder: folder)) }
+                            HStack { Text(folder); Spacer(); age(model.lastPost(folder: folder)) }
                         } icon: { Image(systemName: "folder") }
                         .tag(SidebarItem.feedFolder(folder))
                         // Drop a feed here to move it into this folder.
@@ -327,6 +330,19 @@ private struct Sidebar: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .help("Follow a site, a subreddit, a Bluesky or Mastodon account, a YouTube channel, a podcast… Or drop a link here.")
+            } header: {
+                HStack {
+                    Text("Feeds")
+                    Spacer()
+                    Menu {
+                        Picker("Sort Feeds By", selection: $feedSort) {
+                            ForEach(FeedSort.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                    } label: { Image(systemName: "arrow.up.arrow.down") }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .help("Sort feeds by name or by latest post")
+                }
             }
             .dropDestination(for: URL.self) { urls, _ in
                 for url in urls { if let input = AppModel.followInput(forLink: url.absoluteString) { model.followQuick(input) } }
@@ -411,23 +427,16 @@ private struct Sidebar: View {
             }
             Section("Themes", isExpanded: $showThemes) {
                 ForEach(model.activeProjects, id: \.project) { item in
-                    // Unseen links, like an unread count; the total is in the help.
-                    let tabs = model.tabs(in: item.project)
-                    let unseen = model.unseenCount(tabs)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack { Text(item.project).fontWeight(unseen > 0 ? .semibold : .regular); Spacer(); count(unseen) }
-                        // One pill per type with what is unseen in it (owner, 2026-11-17).
-                        let byMode = Dictionary(grouping: tabs.filter { !model.isSeen($0.url) }, by: { model.mode(of: $0) }).mapValues(\.count)
-                        if !byMode.isEmpty {
-                            HStack(spacing: 4) {
-                                ForEach(ReadingMode.allCases, id: \.self) { m in
-                                    if let n = byMode[m], n > 0 { TypePill(mode: m, count: n) }
-                                }
-                            }
-                        }
+                    // Only what came in today: an unseen total never goes
+                    // down and reads as a debt (2026-12-30).
+                    let new = model.newToday(model.tabs(in: item.project))
+                    HStack {
+                        Text(item.project).fontWeight(new > 0 ? .semibold : .regular)
+                        Spacer()
+                        if new > 0 { Text("\(new) new today").font(.caption).foregroundStyle(.secondary).monospacedDigit() }
                     }
                         .tag(SidebarItem.project(item.project))
-                        .help("\(unseen) unseen of \(item.count)")
+                        .help("\(item.count) links")
                         .contextMenu {
                             if model.themes.contains(where: { $0.name == item.project }) {
                                 Menu("In Today") {
@@ -499,7 +508,7 @@ private struct Sidebar: View {
         if model.instagramCount > 0 { rows.append(.init(id: InstagramReader.sourceID, name: "Instagram Saved", symbol: "camera", count: model.instagramCount)) }
         if model.tiktokCount > 0 { rows.append(.init(id: TikTokReader.sourceID, name: "TikTok", symbol: "music.note", count: model.tiktokCount)) }
         if model.xConnected { rows.append(.init(id: AppModel.xBookmarksSourceID, name: "X Bookmarks", symbol: "bookmark", count: model.xBookmarkIDs.count)) }
-        if !model.state.kept.isEmpty { rows.append(.init(id: TodayStore.keptSourceID, name: "Kept from Today", symbol: "star", count: model.state.kept.count)) }
+        if !model.state.kept.isEmpty { rows.append(.init(id: TodayStore.keptSourceID, name: "Kept", symbol: "star", count: model.state.kept.count)) }
         for f in model.myLists {
             rows.append(.init(id: AppModel.listPrefix + f.id, name: f.title, symbol: "play.rectangle.on.rectangle", count: FeedStore.members(f.id)?.count ?? 0))
         }
@@ -514,7 +523,7 @@ private struct Sidebar: View {
             HStack {
                 Text(feed.title).lineLimit(1).foregroundStyle(feed.enabled ? .primary : .tertiary)
                 Spacer()
-                count(model.feedItemCounts[feed.id] ?? 0)
+                age(model.feedLastPosts[feed.id])
             }
         } icon: {
             if feed.lastError != nil {
@@ -525,7 +534,7 @@ private struct Sidebar: View {
             }
         }
         .tag(SidebarItem.feed(feed.id))
-        .help(feed.lastError ?? feed.url)
+        .help(feed.lastError ?? [model.feedLastPosts[feed.id].map { "Last post " + $0.formatted(.iso8601.year().month().day()) }, feed.url].compactMap { $0 }.joined(separator: "\n"))
         // Drag a feed onto a folder to move it there.
         .draggable(feed.id)
         .contextMenu {
@@ -576,6 +585,11 @@ private struct Sidebar: View {
             Divider()
             Button("Unfollow", role: .destructive) { model.removeFeed(feed) }
         }
+    }
+
+    /// "2d": how long ago the feed last posted.
+    @ViewBuilder private func age(_ date: Date?) -> some View {
+        if let date { Text(FeedAge.short(date)).foregroundStyle(.secondary).monospacedDigit() }
     }
 
     private func count(_ n: Int) -> some View {
@@ -759,22 +773,5 @@ private struct LibraryStatus: View {
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
         .help("Sift saves the readable text of your links on this Mac, so it stays when a tab closes.")
-    }
-}
-
-/// A small capsule under a theme in the sidebar: a type and how many of its
-/// links are unseen.
-struct TypePill: View {
-    let mode: ReadingMode
-    let count: Int
-
-    var body: some View {
-        Label("\(count)", systemImage: mode.symbol)
-            .labelStyle(.titleAndIcon)
-            .font(.caption2.monospacedDigit())
-            .padding(.horizontal, 5).padding(.vertical, 1)
-            .foregroundStyle(.secondary)
-            .background(Capsule().fill(Color.secondary.opacity(0.12)))
-            .help("\(count) unseen in \(mode.title)")
     }
 }

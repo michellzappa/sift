@@ -371,8 +371,9 @@ The one exception is anonymous diagnostics (owner, 2026-11-15, below).
   its own file, `iCloud Drive/Sift/seen/<mac|iphone>-<id>.json` (URL →
   `{seen, at}`); every device reads all of them and the newest mark per URL
   wins. No server, no shared file, so iCloud never sees a write conflict.
-  A link is unseen until opened (web pane) or marked. Sidebar theme counts
-  are unseen counts; lists have Unseen Only and Mark All as Seen. Loaded on
+  A link is unseen until opened (web pane) or marked. Themes show no unseen
+  count (2026-12-30): the sidebar says "N new today" (`newToday(_:)`, unseen
+  links whose archive `firstSeen` is today). Lists have Unseen Only and Mark All as Seen. Loaded on
   launch, with each library round and when Sift becomes active. Not yet in
   search.sqlite or sift-mcp. The iOS prototype (`prototypes/ios-deck`) uses
   the same files: a card on screen for a second counts as seen when you
@@ -408,7 +409,7 @@ The one exception is anonymous diagnostics (owner, 2026-11-15, below).
   build time.
   `state.today` (`TodayDigest`, picks carry their own title, summary,
   image) and `state.kept` (`KeptItem`). `AppModel+Today.swift`: Keep moves
-  an item into the saved source `kept` ("Kept from Today"), marks it seen
+  an item into the saved source `kept` ("Kept"), marks it seen
   and reloads; `refreshToday` runs with the library jobs and after a feed
   check. `Views/TodayView.swift`: sidebar Today (open count), rows with no
   icon buttons; K, the context menu or Keep above the page keeps. A
@@ -708,7 +709,7 @@ The one exception is anonymous diagnostics (owner, 2026-11-15, below).
   interest graph: `ThemeGraph` on top (hubs sized by links, leaves
   spiralling by recency, solid = text saved, lines = links shared through
   `also`, a small force layout run once; a tap on a hub opens it), then
-  themes newest save first with unseen counts per mode and "N today"
+  themes newest save first with "N in Today"
   (picks whose reason is "Fits <theme>"). `ThemePage`: In Today, then a
   shelf per mode (Watch posters sideways, top 3 reads, 5 headlines, "All
   N"), then linked themes as chips. Review Deck, Feeds, All Unseen and Log
@@ -998,7 +999,29 @@ The one exception is anonymous diagnostics (owner, 2026-11-15, below).
   (`Input.snoozed`). `state.forgotSignals` (feed menu) drops a feed's
   older signals in `signalEvents()`, which every affinity call uses.
   Phone: Today row menu, request "less" (input URL, priority reason).
-  Mac sidebar `TypePill` under each theme.
+- Reader text (2026-12-30). `Engine/HTMLMarkdown.swift` is the only HTML to
+  Markdown converter (feeds, captured pages, previews): pictures, nested and
+  numbered lists, tables, footnotes. `ReaderStyle` draws that Markdown on
+  both apps. Change the converter and the drawing together, and raise the
+  `feeds.contentV5` key so stored feed text is fetched again.
+- Reading place (2026-12-30). `Storage/Places.swift` + `Views/ReaderScroll.swift`:
+  one file per device in `iCloud Drive/Sift/places/`, newest mark wins, like
+  `seen/`.
+- Feed age (2026-12-30). `Engine/FeedAge.swift`: the age ("2d") replaces the
+  item count; `feeds.sort` is name or latest. `Deck/feeds.json` rows carry
+  an optional `last` (ISO 8601).
+- Not in Today (2026-12-30). `TodayBuilder.build` returns `leftOut` (item to
+  reason) beside the picks. A new rule that drops items must give a reason
+  there. Only a feed's own list shows it.
+- Share extension (2026-12-30, #9, #49). `ShareExtension/ShareView.swift` is
+  shared by both apps: Keep, or Follow This Site. The Mac extension
+  (`SiftShare/`) must stay sandboxed or macOS does not load it; it only opens
+  `sift://keep` or `sift://subscribe`. The iPhone extension writes
+  `share-<uuid>.json` to the App Group inbox, then to `kept/` or `follows/`
+  (`Shared/ShareInbox.swift`); the app delivers what is left. The Mac reads
+  each `share-*` file once (`state.phoneRequests`) and then deletes it. Kept
+  links must be http or https (`isWebLink`). Any web page can open a
+  `sift://` link, so a new case there must stay harmless.
 - Lanes (2026-11-21, owner; roadmap 2). `Engine/Lanes.swift`: `Lane`
   (words, folder, theme, mode; all set parts must match; words as whole
   words, any of them) in `state.lanes`; `Lanes.items` over the last 14

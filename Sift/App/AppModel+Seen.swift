@@ -5,7 +5,13 @@ import Foundation
 extension AppModel {
     func isSeen(_ url: String) -> Bool { seenMarks[url]?.seen ?? false }
 
-    func unseenCount(_ tabs: [SafariTab]) -> Int { tabs.reduce(0) { $0 + (isSeen($1.url) ? 0 : 1) } }
+    /// Links saved today and not seen yet: the count beside a theme.
+    func newToday(_ tabs: [SafariTab]) -> Int {
+        let start = Calendar.current.startOfDay(for: Date())
+        return tabs.reduce(0) { n, tab in
+            n + ((archive[tab.url]?.firstSeen ?? .distantPast) >= start && !isSeen(tab.url) ? 1 : 0)
+        }
+    }
 
     func setSeen(_ urls: [String], _ seen: Bool) {
         let now = Date()
@@ -32,6 +38,7 @@ extension AppModel {
         for (url, mark) in mine where (all[url]?.at ?? .distantPast) < mark.at { all[url] = mark }
         ownSeen = mine
         if all != seenMarks { seenMarks = all }
+        loadPlaces()
         // Kept items from the phone travel the same way.
         mergeDeviceKept()
         // So do follows and unfollows made on the phone.

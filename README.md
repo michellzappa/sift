@@ -134,7 +134,7 @@ Sift reads every saved source read-only.
 - Imported files: File > Import Links File reads Instapaper and Pocket CSV,
   Readwise Reader and Raindrop CSV, Pinboard JSON and the bookmarks HTML
   that browsers export. Each file is its own source.
-- Kept from Today: the feed items you kept.
+- Kept: the feed items you kept, and the links you shared to Sift with Keep.
 - All Sources: every saved source together, each link once, newest first.
 
 ### Feeds
@@ -157,6 +157,14 @@ Settings > Inputs > Feeds imports OPML (all feeds, or the ones you pick)
 and exports it for any other reader. The sidebar lists feeds and folders.
 Drag a feed onto a folder, or use Move to Folder in its menu. Counts show
 items held. Sift shows no unread counts.
+
+The sidebar shows how long ago each feed last posted. The sort menu beside
+Feeds orders them by name or by latest post. In a feed's list, an item that
+Today left out says why.
+
+From Safari or another app, Share > Sift has Follow This Site and Keep. On
+the Mac, turn it on once in System Settings, in the list of Sharing
+extensions.
 
 ### Who you follow
 
@@ -255,7 +263,7 @@ An item opens as text first, like a reader app: the feed's full text, or
 the article that Sift fetches once and keeps. The Reader/Page switch shows
 the web page. Links inside open in Sift's own browser window, not in
 Safari, so they do not come back as tabs. Keep (S, the context menu or the
-button above the page) moves an item into Kept from Today and your library.
+button above the page) moves an item into Kept and your library.
 
 On Bluesky and Mastodon you can Like and Save from the reader once you
 sign in under Settings > Inputs (Bluesky with an app password, Mastodon
@@ -324,8 +332,7 @@ Each theme shows:
   your Mac from its links' titles and previews.
 - Parts: a larger theme splits into two to five parts by meaning. Apple's
   on-device model names them. A click on a part shows only its links.
-- A pill per mode (Scan, Watch, Read) under its name in the sidebar, with
-  what is unseen.
+- "N new today" under its name in the sidebar, when new links arrived.
 - A dated history: found, renamed, merged, rediscovered.
 
 ### The graph
@@ -420,8 +427,8 @@ search and ooh.directory.
 
 Text sits in one column of about 68 characters, in New York serif by
 default, with a large title and a line with the site, author, date and
-reading time. Quotes, code, lists and pictures have their own simple
-styles. The Aa button sets the size (five steps) and serif or sans; both
+reading time. Quotes, code, lists, tables, footnotes and pictures have
+their own simple styles. A text opens where you stopped, on either device. The Aa button sets the size (five steps) and serif or sans; both
 apps remember it. On the Mac, Command-plus and Command-minus change the
 size. Light and dark follow the system.
 
@@ -523,10 +530,12 @@ Watch, Read and Themes.
 - Read is articles in theme sections, Today first and then your saves,
   with the reading time. A tap opens the reader, with a thin bar that shows
   how far you have read.
-- Themes is the interest graph, then your themes with unseen counts per
-  mode. A theme page shows what is in Today, a shelf per mode, its terms,
+- Themes is the interest graph, then your themes with what is in Today. A theme page shows what is in Today, a shelf per mode, its terms,
   parts and dial, Next Door, Farther and who you save from. Its menu has
   the Review Deck, Feeds, Lanes, Your Graph, People and the directory.
+
+Share > Sift in Safari or another app keeps a link or follows its site. The
+first time, open Sift once so that it knows its iCloud folder.
 
 Settings on the phone has the network dials, How Today Works, and What
 Sift Knows About You. Follows, keeps, seen marks, dials and reading signals
@@ -729,7 +738,7 @@ writes them to `docs/images/`.
 - Feeds and TikTok captions come from public pages: private or deleted
   items stay as links.
 - One link belongs to one theme.
-- The virality dial, "Shared with you" and the iPhone share sheet from
+- The virality dial and "Shared with you" from
   [Decision: discovery and virality](docs/adr/0002-discovery-and-virality.md)
   are not built yet.
 

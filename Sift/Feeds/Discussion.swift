@@ -115,7 +115,7 @@ enum Discussions {
             guard let path = URL(string: e.url)?.path.lowercased(), path.hasPrefix(postPath) else { return false }
             return path.split(separator: "/").count > 5
         }.compactMap { e -> DiscussionComment? in
-            let text = clean(e.content ?? e.summary)
+            let text = clean(HTMLMarkdown.prose(e.content ?? e.summary))
             guard !text.isEmpty, text != "[deleted]", text != "[removed]" else { return nil }
             let author = (e.author ?? "").replacingOccurrences(of: "/u/", with: "")
             return DiscussionComment(author: author, text: text)

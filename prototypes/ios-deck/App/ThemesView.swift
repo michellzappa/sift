@@ -70,17 +70,7 @@ struct ThemesView: View {
     }
 }
 
-/// Unseen saved items of a theme per mode, for the row and the page.
 extension Store {
-    func unseen(theme: String) -> [ReadingMode: Int] {
-        var counts: [ReadingMode: Int] = [:]
-        var urls = Set<String>()
-        for item in deck.items where item.theme == theme && !isSeen(item.url) && urls.insert(item.url).inserted {
-            counts[item.readingMode, default: 0] += 1
-        }
-        return counts
-    }
-
     /// Today's picks that fit a theme (the Mac's reason line "Fits <theme>").
     func todayPicks(theme: String) -> [TodayPick] {
         (today?.picks ?? []).filter { p in
@@ -109,19 +99,14 @@ private struct ThemeRow: View {
     let theme: Theme
 
     var body: some View {
-        let counts = store.unseen(theme: theme.name)
         let today = store.todayPicks(theme: theme.name).count
         HStack(alignment: .top, spacing: 10) {
             Circle().fill(theme.color).frame(width: 10, height: 10).padding(.top, 6)
             VStack(alignment: .leading, spacing: 6) {
                 Text(theme.name).font(.headline)
-                // One pill per type, with what is unseen in it (owner, 2026-11-17).
-                HStack(spacing: 6) {
-                    if today > 0 { ThemePill(text: "\(today) today", symbol: "sun.max", tint: .orange) }
-                    ForEach(ReadingMode.allCases) { mode in
-                        if let n = counts[mode], n > 0 { ThemePill(text: "\(mode.title) \(n)", symbol: mode.symbol, tint: theme.color) }
-                    }
-                }
+                // Only what Today has for it. Unseen totals never went down
+                // and read as a debt (2026-12-30).
+                if today > 0 { ThemePill(text: "\(today) in Today", symbol: "sun.max", tint: .orange) }
                 if !theme.summary.isEmpty {
                     Text(theme.summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                 }

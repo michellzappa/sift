@@ -38,6 +38,7 @@ jobs:
           grep -q "flags=.*runtime" "$RUNNER_TEMP/$helper-sign.txt"
           grep -q "^Timestamp=" "$RUNNER_TEMP/$helper-sign.txt"
         done
+        codesign -d --entitlements - --xml "$APP_PATH/Contents/PlugIns/SiftShare.appex" 2>/dev/null | grep -q "com.apple.security.app-sandbox"
         test -f "$APP_PATH/Contents/Resources/CHANGELOG.md"
       publish: ${{ github.event_name == 'push' || inputs.publish }}
     secrets:

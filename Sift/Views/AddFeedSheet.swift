@@ -64,7 +64,7 @@ struct AddFeedSheet: View {
             }
 
             HStack {
-                Text("Drop a link or an OPML file here").font(.caption).foregroundStyle(.tertiary)
+                Text("Drop a link or an OPML file here. In your browser, Share > Sift follows a site too.").font(.caption).foregroundStyle(.tertiary)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Find") { find(now: true) }

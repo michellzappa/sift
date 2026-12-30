@@ -249,22 +249,7 @@ enum PreviewFetcher {
     static func plain(_ s: String) -> String {
         var t = s.replacingOccurrences(of: "<br ?/?>", with: " ", options: .regularExpression)
             .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        let entities = ["&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&#x27;": "'", "&apos;": "'", "&nbsp;": " ", "&mdash;": "—", "&ndash;": "–", "&hellip;": "…"]
-        for (k, v) in entities { t = t.replacingOccurrences(of: k, with: v) }
-        if let re = try? NSRegularExpression(pattern: "&#(x?[0-9a-fA-F]+);") {
-            let ns = t as NSString
-            var out = ""
-            var last = 0
-            for m in re.matches(in: t, range: NSRange(location: 0, length: ns.length)) {
-                out += ns.substring(with: NSRange(location: last, length: m.range.location - last))
-                let code = ns.substring(with: m.range(at: 1))
-                let value = code.hasPrefix("x") ? UInt32(code.dropFirst(), radix: 16) : UInt32(code)
-                out += value.flatMap(Unicode.Scalar.init).map { String(Character($0)) } ?? ""
-                last = m.range.location + m.range.length
-            }
-            out += ns.substring(from: last)
-            t = out
-        }
+        t = HTMLMarkdown.decode(t)
         return t.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }

@@ -57,7 +57,10 @@ struct CardView: View {
     private var ledeBlocks: [String] {
         let blocks = item.text.components(separatedBy: "\n\n")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && !$0.hasPrefix("```") && $0 != item.title }
+            .filter {
+                !$0.isEmpty && !$0.hasPrefix("```") && $0 != item.title
+                    && !HTMLMarkdown.isImage($0) && !HTMLMarkdown.isTable($0) && !HTMLMarkdown.isNote($0)
+            }
         return Array(blocks.prefix(8))
     }
 
@@ -179,10 +182,8 @@ struct ReaderView: View {
     let item: Item
     @State private var browsing: BrowserLink?
     @State private var trailFrom: Item?
-    /// The content's frame in the scroll view and the visible height: the progress bar.
-    @State private var content: CGRect = .zero
-    @State private var viewport: CGFloat = 0
-    private static let space = "reader"
+    /// 0 at the top, 1 when the end of the text is on screen: the progress bar.
+    @State private var progress = 0.0
 
     /// "Open in Instagram", TikTok, X or YouTube: the system hands the link
     /// to that app (its universal link), else to the website. Sift holds no
@@ -195,7 +196,7 @@ struct ReaderView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            ReaderScroll(place: store.places.place(item.url), onPlace: { store.setPlace($0, for: item.url) }, progress: $progress) {
                 if item.isXPost {
                     // An X post reads as a post: who, when, the text, its pictures.
                     VStack(alignment: .leading, spacing: 14) {
@@ -249,11 +250,8 @@ struct ReaderView: View {
                     }
                     .readerColumn()
                 }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { content = $0 }
                 }
             }
-            .coordinateSpace(.named(Self.space))
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
             .ignoresSafeArea(edges: .top)
             // A thin bar: how far through the text you are.
             .overlay(alignment: .top) {
@@ -278,14 +276,11 @@ struct ReaderView: View {
 
     /// The saved text or the transcript; else the passage the deck had.
     private var source: String {
-        !item.transcript.isEmpty ? item.text : (item.text.isEmpty ? item.passage : item.text)
-    }
-
-    /// 0 at the top, 1 when the end of the text is on screen.
-    private var progress: CGFloat {
-        let room = content.height - viewport
-        guard room > 1 else { return 0 }
-        return min(max(-content.minY / room, 0), 1)
+        let text = !item.transcript.isEmpty ? item.text : (item.text.isEmpty ? item.passage : item.text)
+        // The picture at the top is often the text's first block too.
+        guard let image = item.image, let end = text.range(of: "\n\n"),
+              HTMLMarkdown.isImage(String(text[..<end.lowerBound])), text[..<end.lowerBound].hasSuffix("(\(image))") else { return text }
+        return String(text[end.upperBound...])
     }
 }
 

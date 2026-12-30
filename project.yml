@@ -96,6 +96,26 @@ targets:
         codeSign: true
         copy:
           destination: executables
+      # Share > Sift, at Contents/PlugIns/SiftShare.appex.
+      - target: SiftShare
+  SiftShare:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: SiftShare
+        excludes: ["Info.plist", "SiftShare.entitlements"]
+      - path: ShareExtension
+    settings:
+      base:
+        PRODUCT_NAME: SiftShare
+        PRODUCT_BUNDLE_IDENTIFIER: app.sift.Sift.Share
+        INFOPLIST_FILE: SiftShare/Info.plist
+        # Extensions must be sandboxed; the app is not.
+        CODE_SIGN_ENTITLEMENTS: SiftShare/SiftShare.entitlements
+        # The extension has no version of its own to show.
+        MARKETING_VERSION: "1.0"
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
   sift-mcp:
     type: tool
     platform: macOS

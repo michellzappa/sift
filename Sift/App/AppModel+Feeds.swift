@@ -95,6 +95,11 @@ extension AppModel {
             navigationRequest = .today
             refreshToday()
             return
+        case "sift" where link.host() == "keep":
+            // sift://keep?url=…&title=…, from the Share sheet.
+            let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            keepLink(items.first { $0.name == "url" }?.value ?? "", title: items.first { $0.name == "title" }?.value)
+            return
         case "sift":
             guard link.host() == "subscribe",
                   let u = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value
@@ -243,18 +248,25 @@ extension AppModel {
         if got { feedIconVersion += 1 }
     }
 
-    /// Reads each feed's item count once, for the sidebar totals.
+    /// Reads each feed's item count and newest post once, for the sidebar
+    /// and the phone.
     func refreshFeedCounts() {
         var counts: [String: Int] = [:]
-        for f in state.feeds { counts[f.id] = FeedStore.entries(f.id).count }
+        var last: [String: Date] = [:]
+        for f in state.feeds {
+            let entries = FeedStore.entries(f.id)
+            counts[f.id] = entries.count
+            last[f.id] = FeedAge.latest(entries.compactMap(\.date))
+        }
         if counts != feedItemCounts { feedItemCounts = counts }
+        if last != feedLastPosts { feedLastPosts = last }
         writeFeedsForPhone()
     }
 
-    /// The total for a folder: the items of its feeds.
-    func feedCount(folder: String) -> Int {
-        feeds(inFolder: folder).reduce(0) { $0 + (feedItemCounts[$1.id] ?? 0) }
-    }
+    /// The newest post of a folder's feeds.
+    func lastPost(folder: String) -> Date? { feeds(inFolder: folder).compactMap { feedLastPosts[$0.id] }.max() }
+
+    var feedSort: FeedSort { UserDefaults.standard.string(forKey: FeedSort.key).flatMap(FeedSort.init) ?? .name }
 
     // MARK: Folders
 
@@ -279,10 +291,10 @@ extension AppModel {
         writeFeedsForPhone()
     }
 
-    /// The feeds in a folder ("" = no folder), by title.
+    /// The feeds in a folder ("" = no folder), in the sidebar's order.
     func feeds(inFolder folder: String) -> [Feed] {
         offeredFeeds.filter { ($0.category ?? "") == folder && $0.trial == nil }
-            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            .sorted { [feedSort] in feedSort.before(($0.title, feedLastPosts[$0.id]), ($1.title, feedLastPosts[$1.id])) }
     }
 
     var feedFolders: [String] { Array(Set(offeredFeeds.filter { $0.trial == nil }.compactMap(\.category))).sorted() }

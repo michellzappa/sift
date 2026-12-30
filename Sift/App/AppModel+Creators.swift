@@ -156,7 +156,7 @@ extension AppModel {
                 }
                 if let id = p.feedID {
                     for e in FeedStore.entries(id).prefix(NextDoor.perCreator) {
-                        texts.append((e.title, e.url, e.content ?? e.summary))
+                        texts.append((e.title, e.url, HTMLMarkdown.prose(e.content ?? e.summary)))
                     }
                 }
                 if !texts.isEmpty { sources.append(NextDoor.Source(id: p.id, name: p.name, score: p.score, themes: p.themes, texts: texts)) }

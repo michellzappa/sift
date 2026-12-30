@@ -2,7 +2,7 @@ import Foundation
 
 // Today: offered items (feeds now; Bluesky, Mastodon and X people later)
 // show only here, as a short digest that ends. Keeping one makes it saved:
-// it moves into the "Kept from Today" source and from there into the
+// it moves into the "Kept" source and from there into the
 // library, themes and search like any other saved link. Offered items not
 // kept leave Today when the window passes; they never build a pile.
 // Owner decisions 2026-11-15, issues #27 and #30.
@@ -236,9 +236,10 @@ enum TodayBuilder {
     static let vouchDays: Double = 30
     static func vouchBonus(_ n: Int) -> Double { min(0.1 * log2(1 + Double(n)), 0.3) }
 
-    /// Markdown and bare links in an item's text.
+    /// Markdown and bare links in an item's text. A picture's address is
+    /// not a link the author chose.
     static func outLinks(_ e: FeedEntry) -> Set<String> {
-        let text = e.content ?? e.summary
+        let text = HTMLMarkdown.prose(e.content ?? e.summary)
         guard !text.isEmpty else { return [] }
         let ns = text as NSString
         var out = Set<String>()
@@ -287,7 +288,7 @@ enum TodayBuilder {
             if aggregators.contains(where: { feedHost.hasSuffix($0) }) { continue }
             for e in input.entries[feed.id] ?? [] {
                 guard let date = e.date, date >= since, date <= now.addingTimeInterval(3600),
-                      let text = e.content, !text.isEmpty else { continue }
+                      let text = e.content.map(HTMLMarkdown.prose), !text.isEmpty else { continue }
                 let own = (URL(string: e.url)?.host() ?? "").replacingOccurrences(of: "www.", with: "")
                 let ns = text as NSString
                 var seenHere = Set<String>()
@@ -372,7 +373,11 @@ enum TodayBuilder {
     /// 3. Per mode: a mode with fewer than `perMode` picks takes older
     ///    unseen items of that mode (up to 14 days), then one slot for a
     ///    feed Sift knows little about and one wildcard.
-    static func build(_ input: Input, now: Date = Date()) -> [TodayPick] {
+    ///
+    /// Each unseen item of the last 14 days that stays out gets a reason, in
+    /// the words the feed list shows after "Not in Today:".
+    static func build(_ input: Input, now: Date = Date()) -> (picks: [TodayPick], leftOut: [String: String]) {
+        var leftOut: [String: String] = [:]
         let cutoff = now.addingTimeInterval(-windowDays * 86_400)
         let fillCutoff = now.addingTimeInterval(-fillWindowDays * 86_400)
         let mustCutoff = now.addingTimeInterval(-mustWindowDays * 86_400)
@@ -416,13 +421,16 @@ enum TodayBuilder {
         var seenURL = Set<String>()
         for feed in input.feeds where feed.enabled {
             let entries = input.entries[feed.id] ?? []
+            func leaveOut(_ why: String) {
+                for e in entries where (e.date ?? .distantPast) >= fillCutoff && !input.isSeen(e.url) && leftOut[e.url] == nil { leftOut[e.url] = why }
+            }
             let rate = postsPerDay(entries, now: now)
             let priority = priority(feed, postsPerDay: rate)
-            guard priority != .off else { continue }
+            guard priority != .off else { leaveOut("this feed is off in Today"); continue }
             let network = input.networkOf[feed.id] ?? .blogs
             let netDial = input.networkDials[network] ?? .normal
             // Network dial Off: nothing from this network, Don't Miss feeds too.
-            guard netDial != .off else { continue }
+            guard netDial != .off else { leaveOut("\(network.title) is off in Today"); continue }
             let netLearned = input.networkLearned[network] ?? 0
             let netFactor = networkFactor(netDial, learned: netLearned)
             let cap: Int = switch (netDial, priority) {
@@ -438,8 +446,10 @@ enum TodayBuilder {
                 guard let date = e.date, date <= now.addingTimeInterval(3600),
                       date >= (priority == .must ? mustCutoff : fillCutoff) else { continue }
                 let key = URLKey.normalize(e.url)
-                guard !keptURLs.contains(e.url), !input.isSeen(e.url), !isCrossPost(e, feed: feed.id), seenURL.insert(key).inserted else { continue }
-                if isMutedStory(url: e.url, title: e.title, summary: e.summary, muted: input.muted, now: now) { continue }
+                guard !keptURLs.contains(e.url), !input.isSeen(e.url) else { continue }
+                guard !isCrossPost(e, feed: feed.id) else { leftOut[e.url] = "it only points to their other post"; continue }
+                guard seenURL.insert(key).inserted else { leftOut[e.url] = "another feed has the same link"; continue }
+                if isMutedStory(url: e.url, title: e.title, summary: e.summary, muted: input.muted, now: now) { leftOut[e.url] = "you muted this story"; continue }
                 let title = FeedParser.Text.title(e.title, body: e.summary)
                 var pick = TodayPick(url: e.url, title: title.isEmpty ? e.url : title, date: date, feedID: feed.id,
                                      feedTitle: feed.title, summary: e.summary, image: e.image, reason: "", content: e.content)
@@ -659,7 +669,16 @@ enum TodayBuilder {
                 picks.append(wild)
             }
         }
-        return picks
+
+        let used = Set(picks.map(\.url))
+        for c in candidates where !c.linked && c.trial == nil && !used.contains(c.pick.url) {
+            leftOut[c.pick.url] = if let t = c.pick.why?.mutedTheme { "you asked for less about \(t)" }
+                else if c.older { "older than \(Int(windowDays)) days" }
+                else if c.priority == .best && !c.strong { "Best Only, and nothing made it stand out" }
+                else { "feed limit reached" }
+        }
+        for url in used { leftOut[url] = nil }
+        return (picks, leftOut)
     }
 
     /// Picks from the last update that still belong: their feed is still
@@ -696,7 +715,8 @@ enum TodayBuilder {
         var keys: Set<String> = [URLKey.normalize(e.url)]
         let own = URL(string: e.url)?.host()?.replacingOccurrences(of: "www.", with: "")
         let aggregators = ["reddit.com", "news.ycombinator.com", "lobste.rs", "redd.it"]
-        guard let own, aggregators.contains(where: { own.hasSuffix($0) }), let text = e.content ?? Optional(e.summary) else { return keys }
+        guard let own, aggregators.contains(where: { own.hasSuffix($0) }) else { return keys }
+        let text = HTMLMarkdown.prose(e.content ?? e.summary)
         let pattern = #"\]\((https?://[^)\s]+)\)|https?://[^\s)\]]+"#
         if let re = try? NSRegularExpression(pattern: pattern) {
             let ns = text as NSString
