@@ -484,6 +484,9 @@ struct TabCard: View {
                 if style == .read, let text = readLede(preview) {
                     Text(text).font(.callout).foregroundStyle(.secondary).lineLimit(3)
                 }
+                if let sent = model.sentBy(tab.url) {
+                    Label(sent, systemImage: "person.2").font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                }
                 if let note = model.note(for: tab.url) {
                     Label(note, systemImage: "pencil.line").font(.caption).lineLimit(1).foregroundStyle(.primary.opacity(0.75))
                 }

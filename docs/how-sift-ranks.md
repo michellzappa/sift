@@ -60,6 +60,7 @@ On top of that, an item gets a lift when:
 - it comes from a creator you follow in Your Graph (more saves give a
   bigger lift);
 - other feeds of yours link to it in their posts this week;
+- friends sent you the same link, when Shared with You is on;
 - you followed its feed from the directory less than 30 days ago;
 - two or more of your feeds carry the same link.
 
@@ -105,6 +106,16 @@ its reason says "Linked by" with their names. A link that two or more of
 your feeds point to, but that no feed carries, gets a place of its own. At
 most three such picks show at a time. One person counts once, and a person
 never counts as "Linked by" for their own work.
+
+### Shared with You
+
+This is off until you turn it on in Settings > Inputs. Sift then reads the
+Instagram posts and reels and the TikTok videos that friends sent you, from
+the exports you chose. A link sent in the last 30 days that no feed carries
+gets a place of its own. At most two such picks show at a time, the ones
+from more friends and the newer ones first. The reason names them: "Sent by
+Anna and Ben". A pick stays until it is 30 days old or you turn the source
+off.
 
 ### What Sift learns from you
 
@@ -193,7 +204,7 @@ last 30 items still reads as busy.
 
 ### The score
 
-    score = (fresh × volume × reading + graph + vouched + theme + linked + hot) × network
+    score = (fresh × volume × reading + graph + vouched + theme + linked + sent + hot) × network
 
 | Part | Formula | Notes |
 | --- | --- | --- |
@@ -205,6 +216,7 @@ last 30 items still reads as busy.
 | theme (words) | 0.15 × min(shared words, 4) | needs 3 or more shared words; at most 0.6 |
 | theme (meaning) | min(2 × (cos − 0.35), 0.6) | needs cos ≥ 0.45 and a lead of 0.04 over the next theme |
 | linked | min(0.3 × feeds, 0.9) | your other feeds that link to it this week |
+| sent | min(0.3 × friends, 0.9) | friends who sent you the link (Shared with You) |
 | hot | 0.6 × (feeds − 1) | feeds that carry the same link |
 | network | dial × (1 + 0.3 × learned) | dial: More 1.5, Normal 1, Less 0.5 |
 
@@ -226,7 +238,8 @@ The theme dial and Not Interested change the theme part:
 A negative score (a muted theme) is divided by the network factor, not
 multiplied, so Less still pushes it down.
 
-A "Linked by" pick of its own scores fresh + linked, times the network
+A "Shared with You" pick of its own scores fresh + sent, times the network
+dial. A "Linked by" pick of its own scores fresh + linked, times the network
 factor of its host. Its title is the link's text when that has 12
 characters or more and is not a generic word ("here", "this", "via" and
 similar), else the address.
@@ -238,6 +251,7 @@ Best Only feeds need a strong signal. Any of these makes an item strong:
 - Hot (2 or more feeds carry the link)
 - a theme fit, by words or by meaning
 - linked by another of your feeds
+- sent to you by a friend
 - a followed creator with 5 or more saves
 - feed affinity above 0.4
 
@@ -302,7 +316,7 @@ to 14 days.
 | Less from this source | a −1.5 signal on the feed | fades like any signal |
 | Less about this theme | theme part removed, −0.5 | 30 days |
 | Seen enough of this story | items with 3 or more of its words, or its address, stay out | 7 days |
-| Snooze Discovery | no "Linked by" places, "New to you", "Something different" or tried sources | 7 days |
+| Snooze Discovery | no "Linked by" or "Shared with You" places, "New to you", "Something different" or tried sources | 7 days |
 
 ### Linked by
 

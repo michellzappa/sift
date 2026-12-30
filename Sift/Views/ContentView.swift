@@ -507,6 +507,7 @@ private struct Sidebar: View {
         if model.readingListCount > 0 { rows.append(.init(id: ReadingListReader.sourceID, name: "Reading List", symbol: "eyeglasses", count: model.readingListCount)) }
         if model.instagramCount > 0 { rows.append(.init(id: InstagramReader.sourceID, name: "Instagram Saved", symbol: "camera", count: model.instagramCount)) }
         if model.tiktokCount > 0 { rows.append(.init(id: TikTokReader.sourceID, name: "TikTok", symbol: "music.note", count: model.tiktokCount)) }
+        if !model.sharedLinks.isEmpty { rows.append(.init(id: SharedReader.sourceID, name: "Shared with You", symbol: "person.2", count: model.sharedLinks.count)) }
         if model.xConnected { rows.append(.init(id: AppModel.xBookmarksSourceID, name: "X Bookmarks", symbol: "bookmark", count: model.xBookmarkIDs.count)) }
         if !model.state.kept.isEmpty { rows.append(.init(id: TodayStore.keptSourceID, name: "Kept", symbol: "star", count: model.state.kept.count)) }
         for f in model.myLists {

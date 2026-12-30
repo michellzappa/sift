@@ -83,6 +83,8 @@ struct SiftState: Codable, Sendable {
     var tiktokExportPath: String?
     /// Also read liked videos, not only favourites. Off: likes can be thousands.
     var tiktokLikes = false
+    /// List the posts and videos friends sent, from the same exports (SharedReader).
+    var sharedWithYou = false
     /// Who you follow on each network, the Downloads watcher and the
     /// monthly export reminder (Storage/FollowingReader.swift, issues #39, #43).
     var following = FollowingPrefs()
@@ -142,6 +144,7 @@ struct SiftState: Codable, Sendable {
         instagramExportPath = try c.decodeIfPresent(String.self, forKey: .instagramExportPath)
         tiktokExportPath = try c.decodeIfPresent(String.self, forKey: .tiktokExportPath)
         tiktokLikes = try c.decodeIfPresent(Bool.self, forKey: .tiktokLikes) ?? false
+        sharedWithYou = try c.decodeIfPresent(Bool.self, forKey: .sharedWithYou) ?? false
         following = try c.decodeIfPresent(FollowingPrefs.self, forKey: .following) ?? FollowingPrefs()
         onboardingSeen = try c.decodeIfPresent([String].self, forKey: .onboardingSeen)
         localFirstPass = try c.decodeIfPresent(Bool.self, forKey: .localFirstPass) ?? true

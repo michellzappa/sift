@@ -234,7 +234,9 @@ struct OfferedList<Header: View, Empty: View>: View {
         Button("More Like This") { model.openTrail(url: pick.url, pick: pick) }
         if pick.feedID != Trail.savedFeedID {
             Menu("Not Interested") {
-                Button("Less from \(pick.feedTitle)") { model.notInterested(pick, .source) }
+                if pick.feedID != TodayBuilder.sharedFeedID {
+                    Button("Less from \(pick.feedTitle)") { model.notInterested(pick, .source) }
+                }
                 if let t = pick.why?.theme { Button("Less about \(t)") { model.notInterested(pick, .topic) } }
                 Button("Seen Enough of This Story") { model.notInterested(pick, .story) }
             }

@@ -75,7 +75,7 @@ for the factory.
 
 GitHub milestone "Discovery and virality (ADR 0002)", after milestone 5.
 
-- [ ] Shared with you: links friends sent you, from Instagram and TikTok
+- [x] Shared with you: links friends sent you, from Instagram and TikTok
   exports (#48).
 - [ ] Share sheet: Send to Sift on the iPhone (#49).
 - [ ] Spreading among people you follow, from Bluesky Jetstream (#50).

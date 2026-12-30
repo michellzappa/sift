@@ -138,7 +138,7 @@ enum InstagramReader {
 
     /// `https://www.instagram.com/p/<code>/` or `/reel/<code>/`, without query
     /// or tracking parts, so the same post is one link everywhere.
-    private static func canonical(_ href: String) -> String? {
+    static func canonical(_ href: String) -> String? {
         guard let url = URL(string: href), url.host()?.hasSuffix("instagram.com") == true else { return nil }
         let parts = url.pathComponents.filter { $0 != "/" }
         guard let i = parts.firstIndex(where: { ["p", "reel", "reels", "tv"].contains($0) }), parts.count > i + 1 else { return nil }

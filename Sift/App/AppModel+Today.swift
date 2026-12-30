@@ -61,15 +61,23 @@ extension AppModel {
             muted: state.muted.filter { $0.until > Date() },
             snoozed: (state.discoverySnoozedUntil ?? .distantPast) > Date(),
             networkOf: networkOfFeed, networkDials: networkDials,
-            networkLearned: networkStats(events: events).mapValues(\.learned))
+            networkLearned: networkStats(events: events).mapValues(\.learned),
+            shared: sharedForToday())
         let built = TodayBuilder.build(input)
         let fresh = built.picks
         if built.leftOut != leftOut { leftOut = built.leftOut }
         // Old digests (URL titles, "New from") are dropped, not merged.
         let stale = state.today?.picks.contains { $0.title.hasPrefix("http") || $0.reason.hasPrefix("New from ") } ?? false
-        let old = (force || stale) ? [] : TodayBuilder.stillCurrent(state.today?.picks ?? [], feeds: state.feeds)
+        let sharedByURL = Dictionary(input.shared.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
+        var old = (force || stale) ? [] : TodayBuilder.stillCurrent(state.today?.picks ?? [], feeds: state.feeds, shared: Set(sharedByURL.keys))
+        // What friends sent gets its caption and cover later than its place.
+        for i in old.indices where old[i].feedID == TodayBuilder.sharedFeedID {
+            guard let s = sharedByURL[old[i].url] else { continue }
+            old[i].title = s.title; old[i].summary = s.summary; old[i].image = s.image
+        }
         let merged = TodayBuilder.merge(old: old, fresh: fresh, mode: modeOf)
-        guard force || merged.map(\.url) != (state.today?.picks ?? []).map(\.url) else { return }
+        func shown(_ picks: [TodayPick]) -> [[String]] { picks.map { [$0.url, $0.title, $0.image ?? ""] } }
+        guard force || shown(merged) != shown(state.today?.picks ?? []) else { return }
         state.today = TodayDigest(slot: Date(), built: Date(), picks: merged)
         writeTodayForPhone()
         Task { await fillTodayText() }
@@ -82,6 +90,8 @@ extension AppModel {
         if let c = FeedStore.entries(pick.feedID).first(where: { $0.url == pick.url })?.content { return c }
         // A saved link on a trail: the text Sift captured.
         if pick.feedID == Trail.savedFeedID, let t = Library.text(for: pick.url), !t.isEmpty { return t }
+        // Friends send posts and videos: no article to fetch.
+        if pick.feedID == TodayBuilder.sharedFeedID { return nil }
         // Not for videos, and not for social posts: their summary is the
         // whole post, and bsky.app and x.com pages are an app, not an article.
         guard pick.url.range(of: #"youtube\.com|youtu\.be|bsky\.app|/@[^/]+/\d+$"#, options: .regularExpression) == nil,

@@ -91,6 +91,7 @@ private struct PrivacySettings: View {
                     Button("Show What Is Sent") { showBatch.toggle() }
                     Link("Community Pulse", destination: Telemetry.communityURL)
                     Link("Privacy Contract", destination: Telemetry.contractURL)
+                    Link("Privacy Policy", destination: Telemetry.privacyURL)
                 }
                 if showBatch {
                     Text(batchJSON)
@@ -190,6 +191,16 @@ private struct InputSettings: View {
                 }
             } footer: {
                 Text(model.tiktokError ?? "Reads your favourite videos (and, if you turn it on, liked videos) from TikTok's data export: Settings and privacy > Account > Download your data, format JSON. Choose the zip or the folder it unpacks to. Captions and covers come from each video's public page; speech becomes text like Instagram reels.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                StatusRow(icon: "person.2", name: "Shared with You", status: model.sharedStatus, warning: model.sharedProblem != nil)
+                Toggle("List what friends sent you", isOn: .init(get: { model.state.sharedWithYou }, set: { model.setSharedWithYou($0) }))
+                    .disabled(Demo.isOn)
+                if let problem = model.sharedProblem { Text(problem).font(.caption).foregroundStyle(.red) }
+            } footer: {
+                Text("Reads the posts, reels and videos friends sent you in direct messages, with their names and the date, from the Instagram and TikTok exports above. It keeps no message text.")
                     .foregroundStyle(.secondary)
             }
 

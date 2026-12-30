@@ -243,6 +243,7 @@ extension Store {
             }
             syncFeeds(folder)
             syncLanes(folder)
+            syncShared(folder)
             syncYou(folder)
             writeSignals(to: folder)
             if let data = try? Self.coder.0.encode(ownSeen), !ownSeen.isEmpty {

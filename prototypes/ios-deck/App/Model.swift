@@ -198,6 +198,8 @@ final class Store {
     @ObservationIgnored var meaningRunning = false
     /// Custom lanes from the Mac (Deck/lanes.json, Lanes.swift).
     var lanes: LanesFile?
+    /// Shared with you: what friends sent (SharedWithYou.swift).
+    var shared: [Item] = []
     /// A tab a view asks to show ("themes"); DeckApp switches and clears it.
     var tabRequest: String?
     /// What Sift knows about you, from the Mac (Deck/you.json, You.swift).
@@ -234,6 +236,7 @@ final class Store {
         macFeeds = Store.loadMacFeeds()
         creators = Store.loadCreators()
         lanes = Store.loadLanes()
+        shared = Store.loadShared()
         you = Store.loadYou()
         sync()
     }
