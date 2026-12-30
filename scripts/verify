@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# Sift's gate: the one entry point for the hooks, agents and CI
+# (factory standards/gates.md).
+#
+#   scripts/verify --staged        cheap checks on the staged files (pre-commit)
+#   scripts/verify --changed       cheap checks on the branch (pre-push, agents);
+#                                  CI builds the apps
+#   scripts/verify --pr            cheap checks, then a Debug build of each app
+#                                  that the change reaches (CI on a PR)
+#   scripts/verify                 everything: cheap checks, then Debug and
+#                                  Release builds of both apps (CI on main)
+#   scripts/verify --only checks   the cheap checks only (CI on Linux)
+#   scripts/verify --only build    the Xcode builds only (CI on a Mac)
+#   scripts/verify --list          print the changed files and the plan
+#
+# Options: --base <ref> (default origin/main). --platform mac|ios builds one
+# app only. PR_BODY and PR_TITLE feed the changelog gate; CI sets them. Locally
+# the script reads the open PR body with gh when PR_BODY is not set.
+#
+# The build never runs on mz's laptop. Outside CI it goes to mz-mini through
+# remote-build, and on mz-mini itself it builds here under build-lock.
+# SIFT_VERIFY_LOCAL=1 builds here (set by both). SIFT_VERIFY_LEVEL and
+# SIFT_VERIFY_REACH carry the level and the platforms to that inner run.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+mode=full only="" base="origin/main" list=0 platform=""
+while (($#)); do
+  case "$1" in
+    --staged) mode=staged ;;
+    --changed) mode=changed ;;
+    --pr) mode=pr ;;
+    --list) list=1 mode=pr ;;
+    --only) only="${2:?--only takes checks or build}"; shift ;;
+    --base) base="${2:?--base takes a ref}"; shift ;;
+    --platform) platform="${2:?--platform takes mac or ios}"; shift ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    *) echo "verify: unknown option $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+case "$only" in ""|checks|build) ;; *) echo "verify: --only takes checks or build" >&2; exit 2 ;; esac
+case "$platform" in ""|mac|ios) ;; *) echo "verify: --platform takes mac or ios" >&2; exit 2 ;; esac
+
+failures=()
+fail() { failures+=("$1"); echo "verify: FAIL $1" >&2; }
+step() { echo "verify: $1"; }
+run() { # run <name> <fix> <command...>
+  local name="$1" fix="$2"; shift 2
+  step "$name"
+  if ! "$@"; then fail "$name. Fix: $fix"; fi
+}
+
+# --- what changed ---------------------------------------------------------------
+if [[ "$mode" != staged ]] && ! git rev-parse --verify --quiet "$base" >/dev/null; then
+  echo "verify: no base $base. Fix: git fetch origin (CI: fetch-depth 0)" >&2; exit 1
+fi
+merge_base() { git merge-base HEAD "$base"; }
+changed_files() {
+  if [[ "$mode" == staged ]]; then git diff --cached --name-only; return; fi
+  local mb; mb="$(merge_base)"
+  { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | sort -u
+}
+
+# The path-to-app map. It reads changed paths and prints the apps they reach.
+# Mac files that the iPhone app compiles too come from its project.yml.
+# The version, the config and any unknown path reach both.
+platforms() {
+  local f mac="" ios="" shared
+  shared="$(sed -nE 's|^ *- path: \.\./\.\./(Sift/.*)$|\1|p' prototypes/ios-deck/project.yml)"
+  while IFS= read -r f; do
+    case "$f" in
+      ""|*.md|docs/*.svg|changelog/*|.github/workflows/checks.yml|.github/workflows/release.yml|.githooks/*|release.json|.gitleaks.toml|.gitignore|LICENSE|telemetry/*|vendor/factory/*|scripts/cut-release.sh|scripts/testflight-ios.sh|scripts/build-app.sh|scripts/update-app.sh|scripts/screenshots.sh|scripts/demo/*|scripts/icon/*) ;;
+      prototypes/ios-deck/*) ios=ios ;;
+      Sift/*) mac=mac; if grep -qxF "$f" <<<"$shared"; then ios=ios; fi ;;
+      Shared/*|SiftMCP/*|SiftChrome/*|SiftShare/*|ChromeExtension/*|Demo/*|project.yml) mac=mac ;;
+      *) mac=mac ios=ios ;;
+    esac
+  done
+  echo $mac $ios
+}
+
+# --- cheap checks ------------------------------------------------------------------
+check_versions() {
+  local f ok=0
+  for f in Sift/Resources/Info.plist SiftShare/Info.plist prototypes/ios-deck/Share/Info.plist; do
+    grep -qF '$(MARKETING_VERSION)' "$f" && grep -qF '$(CURRENT_PROJECT_VERSION)' "$f" ||
+      { echo "  $f holds a typed version" >&2; ok=1; }
+  done
+  if grep -nE '^ *(MARKETING_VERSION|CURRENT_PROJECT_VERSION):' project.yml prototypes/ios-deck/project.yml >&2; then
+    echo "  a project.yml sets the version; Config/Version.xcconfig holds it" >&2; ok=1
+  fi
+  return "$ok"
+}
+
+check_version_guard() {
+  # Only the release cut changes VERSION (versioning.md section 4).
+  if git diff --cached --name-only | grep -qx VERSION && [[ "${SIFT_RELEASE:-}" != 1 ]]; then
+    echo "  VERSION changes only in the release commit (scripts/cut-release.sh)" >&2; return 1
+  fi
+}
+
+worker_syntax() {
+  local f
+  for f in telemetry/*.js ChromeExtension/*.js; do node --check "$f" || return 1; done
+}
+
+gitleaks_scan() {
+  if ! command -v gitleaks >/dev/null; then
+    echo "  gitleaks is not installed (brew install gitleaks)" >&2; return 1
+  fi
+  if [[ "$mode" == staged ]]; then
+    gitleaks git --pre-commit --staged --redact --no-banner .
+  else
+    local mb range; mb="$(merge_base)"
+    if [[ "$(git rev-parse "$mb")" == "$(git rev-parse HEAD)" ]]; then range="-1"; else range="$mb..HEAD"; fi
+    gitleaks git --redact --no-banner --log-opts="$range" .
+  fi
+}
+
+pr_body() {
+  if [[ -n "${PR_BODY+x}" ]]; then printf '%s' "$PR_BODY"; return; fi
+  command -v gh >/dev/null && gh pr view --json body -q .body 2>/dev/null || true
+}
+
+changelog_require() {
+  PR_BODY="$(pr_body)" node vendor/factory/changelog.mjs --require "$base"
+}
+
+cheap_checks() {
+  run "version file" "write MAJOR.MINOR.PATCH in VERSION" node vendor/factory/version.mjs --check
+  run "the apps read the generated version" "use \$(MARKETING_VERSION) and \$(CURRENT_PROJECT_VERSION)" check_versions
+  run "changelog format" "see changelog/README.md" node vendor/factory/changelog.mjs --check
+  run "JavaScript syntax" "fix the file node names" worker_syntax
+  run "secrets (gitleaks)" "remove the secret and rotate it, or allowlist a public value in .gitleaks.toml" gitleaks_scan
+  if [[ "$mode" == staged ]]; then
+    run "VERSION guard" "leave VERSION to scripts/cut-release.sh" check_version_guard
+  elif [[ "$(git rev-parse HEAD)" != "$(git rev-parse "$(merge_base)")" ]]; then
+    run "changelog coverage" "add a file in changelog/updates/ or 'Changelog: none'" changelog_require
+  fi
+}
+
+# --- the build ---------------------------------------------------------------------
+reaches() { [[ " $reach_platforms " == *" $1 "* && ( -z "$platform" || "$platform" == "$1" ) ]]; }
+
+mac_build() { # mac_build <configuration>
+  xcodebuild build -project Sift.xcodeproj -scheme Sift -configuration "$1" \
+    -destination "platform=macOS" -derivedDataPath build/DerivedData \
+    CODE_SIGNING_ALLOWED=NO -quiet
+}
+# For a device, not a simulator: a runner needs no simulator runtime.
+ios_build() { # ios_build <configuration>
+  (cd prototypes/ios-deck && xcodegen generate --quiet &&
+    xcodebuild build -project SiftDeck.xcodeproj -scheme SiftDeck -configuration "$1" \
+      -destination "generic/platform=iOS" -derivedDataPath ../../build/DerivedData-ios \
+      CODE_SIGNING_ALLOWED=NO -quiet)
+}
+
+build_here() {
+  local n; n="$(scripts/build-number.sh)"
+  step "build $n, level $level, apps: $reach_platforms${platform:+ (only $platform)}"
+  if reaches mac; then
+    run "xcodegen (Mac)" "fix project.yml" xcodegen generate --quiet
+    run "Mac Debug build" "see the xcodebuild error" mac_build Debug
+    if [[ "$level" == full ]]; then run "Mac Release build" "see the xcodebuild error" mac_build Release; fi
+  fi
+  if reaches ios; then
+    run "iPhone Debug build" "see the xcodebuild error" ios_build Debug
+    if [[ "$level" == full ]]; then run "iPhone Release build" "see the xcodebuild error" ios_build Release; fi
+  fi
+}
+
+build() {
+  if [[ -n "${CI:-}" || "${SIFT_VERIFY_LOCAL:-}" == 1 ]]; then build_here; return; fi
+  local inner=(SIFT_VERIFY_LOCAL=1 "SIFT_VERIFY_LEVEL=$level" "SIFT_VERIFY_REACH=$reach_platforms")
+  local args=(scripts/verify --only build)
+  if [[ -n "$platform" ]]; then args+=(--platform "$platform"); fi
+  if [[ "$(hostname -s)" == Mini ]]; then
+    step "build on this Mac (mz-mini)"
+    "$HOME/.local/bin/build-lock" "sift verify" env "${inner[@]}" "${args[@]}" || fail "build. Fix: read the output above"
+  elif command -v remote-build >/dev/null; then
+    step "build on mz-mini (remote-build)"
+    remote-build "$(printf '%q ' "${inner[@]}" "${args[@]}")" || fail "build on mz-mini. Fix: read the remote-build output"
+  else
+    fail "build. Fix: remote-build is missing. Push the branch: CI builds it"
+  fi
+}
+
+# --- plan -------------------------------------------------------------------------
+level="${SIFT_VERIFY_LEVEL:-$mode}"
+reach_platforms="${SIFT_VERIFY_REACH-}"
+files=""
+if [[ -z "$reach_platforms" ]]; then
+  files="$(changed_files)"
+  if [[ "$level" == full ]]; then reach_platforms="mac ios"
+  else reach_platforms="$(printf '%s\n' "$files" | platforms)"; fi
+fi
+if ((list)); then
+  echo "Changed since $(merge_base) (base $base):"; printf '%s\n' "$files" | sed '/^$/d; s/^/  /'
+  if [[ -n "$reach_platforms" ]]; then echo "Plan: cheap checks, then CI builds: $reach_platforms"; else echo "Plan: cheap checks only"; fi
+  exit 0
+fi
+
+if [[ "$only" != build ]]; then cheap_checks; fi
+if [[ "$only" != checks && ( "$mode" == pr || "$mode" == full ) ]]; then
+  if ((${#failures[@]})); then step "the build waits until the cheap checks pass"
+  elif ! reaches mac && ! reaches ios; then step "no change reaches the build"
+  else build; fi
+fi
+
+if ((${#failures[@]})); then
+  echo >&2; echo "verify: ${#failures[@]} failure(s):" >&2
+  printf '  %s\n' "${failures[@]}" >&2
+  exit 1
+fi
+echo "verify: ok"

@@ -682,7 +682,7 @@ hits. Type an address or a handle to follow it.
 ```
 
 The script builds Sift, signs it and copies it to `/Applications/Sift.app`.
-You need Xcode and `xcodegen`. Set your own `DEVELOPMENT_TEAM` in
+You need Xcode, Node and `xcodegen`. Set your own `DEVELOPMENT_TEAM` in
 `project.yml` first. `project.yml` signs with an Apple Development
 identity, not ad hoc, because macOS ties the Full Disk Access grant to the
 code signature. Set `SIGN_IDENTITY` to use another identity. Sift uses

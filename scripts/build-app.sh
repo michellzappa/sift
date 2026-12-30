@@ -12,15 +12,14 @@ config=Release
 [[ "${1:-}" == "--debug" ]] && config=Debug
 
 cd "$here"
+build="$(./scripts/build-number.sh)"
 xcodegen generate --quiet
-build="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 lock=()
 command -v build-lock >/dev/null && lock=(build-lock "sift build-app")
 "${lock[@]}" xcodebuild -project Sift.xcodeproj -scheme Sift -configuration "$config" \
-  -derivedDataPath build/DerivedData CURRENT_PROJECT_VERSION="$build" \
+  -derivedDataPath build/DerivedData \
   CODE_SIGNING_ALLOWED=NO -quiet build
 app="build/DerivedData/Build/Products/$config/Sift.app"
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build" "$app/Contents/Info.plist"
 identity="${SIGN_IDENTITY:-Apple Development}"
 # Nested code first: the MCP server and the Chrome helper in Contents/MacOS,
 # the Share extension in Contents/PlugIns,

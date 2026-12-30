@@ -36,14 +36,24 @@ between links and themes, unique file names and preserved notes.
 
 ## Build
 
-You need macOS 14 or later, Xcode and `xcodegen`. Set your own
+You need macOS 14 or later, Xcode, Node and `xcodegen`. Set your own
 `DEVELOPMENT_TEAM` in `project.yml`, then:
 
 ```sh
-xcodegen generate && open Sift.xcodeproj
+./scripts/build-number.sh && xcodegen generate && open Sift.xcodeproj
 ```
 
 or `./scripts/build-app.sh` to build, sign and install to /Applications.
+
+## Before you open a pull request
+
+- Add one file in `changelog/updates/` when a person can see the change. See
+  [changelog/README.md](changelog/README.md). A change that nobody sees needs
+  the line `Changelog: none` in the pull request.
+- Run `scripts/verify --changed` (it needs `gitleaks`). CI builds both apps.
+- Leave `VERSION` and `CHANGELOG.md` alone. The release writes them.
+
+Report a security problem in private: see [SECURITY.md](SECURITY.md).
 
 ## Other changes
 

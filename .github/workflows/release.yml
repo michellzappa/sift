@@ -3,10 +3,10 @@ name: Release
 # The shared Mac release (michellzappa/housekit, docs/releasing.md): build,
 # Developer ID, notarize, GitHub Release, Sparkle appcast.
 #
-#   gh workflow run release.yml -R michellzappa/sift -f publish=true
+# scripts/cut-release.sh starts it. Without publish it builds and checks only:
 #
-# tags main as v<version> and publishes. Pushing a v* tag does the same.
-# Without publish it builds and checks only. Verify a download:
+#   gh workflow run release.yml -R michellzappa/sift
+# Verify a download:
 #   gh attestation verify Sift-<version>.zip -R michellzappa/sift
 
 on:
@@ -26,9 +26,12 @@ permissions:
 
 jobs:
   release:
-    uses: michellzappa/housekit/.github/workflows/release-mac.yml@main
+    # Pinned to a HouseKit tag, never @main (factory docs/shared-code.md).
+    uses: michellzappa/housekit/.github/workflows/release-mac.yml@v0.3.0
     with:
       app-name: Sift
+      # Also writes Config/Version.xcconfig from VERSION, before the archive.
+      build-number-command: ./scripts/build-number.sh
       # The embedded MCP server and Chrome host need Developer ID, hardened
       # runtime and a timestamp, or notarization rejects the app.
       verify-command: |

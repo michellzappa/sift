@@ -1,0 +1,45 @@
+name: Build
+# The heavy half of the gate (scripts/verify --only build). checks.yml runs the
+# cheap half on Linux. A pull request gets a Debug build of each app that it
+# reaches (--pr). A push to main gets Debug and Release of both apps.
+on:
+  push:
+    branches: [main]
+    paths-ignore: &no-build
+      - "**.md"
+      - "docs/**"
+      - "changelog/**"
+      - "telemetry/**"
+      - ".githooks/**"
+      - ".gitleaks.toml"
+      - "release.json"
+      - "LICENSE"
+      - ".github/workflows/checks.yml"
+  pull_request:
+    paths-ignore: *no-build
+# A pull request run gives way to the next push to that pull request. A run on
+# main always finishes; only the newest waiting push stays queued.
+concurrency:
+  group: build-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [mac, ios]
+    timeout-minutes: 60
+    # GitHub's Mac, until the repo has a runner on mz-mini. Then set the
+    # repository variable MAC_RUNNER to its label. A fork's pull request stays
+    # on GitHub's Mac. Never use sudo here: this job can land on the mini.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MAC_RUNNER || 'macos-26' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The build number is the commit count; version.mjs refuses a shallow clone.
+          fetch-depth: 0
+      - run: command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Gate (build)
+        run: scripts/verify --only build --platform ${{ matrix.platform }} ${{ github.event_name == 'pull_request' && '--pr' || '' }}

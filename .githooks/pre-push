@@ -1,0 +1,6 @@
+#!/bin/sh
+# Turn on once per clone: git config core.hooksPath .githooks
+# git sets GIT_DIR and related variables for a hook. Git tools inherit them
+# and can read the wrong repository.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+exec scripts/verify --changed

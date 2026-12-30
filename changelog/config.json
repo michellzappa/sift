@@ -1,0 +1,15 @@
+{
+  "platforms": ["mac", "ios"],
+  "version": "stamped",
+  "area": "none",
+  "public": true,
+  "strictFrom": "2026-12-30",
+  "appPaths": {
+    "mac": ["Sift/", "Shared/", "SiftMCP/", "SiftChrome/", "SiftShare/", "ShareExtension/", "ChromeExtension/"],
+    "ios": ["prototypes/ios-deck/", "ShareExtension/"]
+  },
+  "ignorePaths": [
+    "^Sift/Demo/",
+    "\\.md$"
+  ]
+}

@@ -16,7 +16,7 @@ Sift, Starlings or any server. Delete this folder once the answers are in.
    for one synthesis card per theme through your `claude -p`). It writes
    `deck.json` to iCloud Drive/Sift. The file is your browsing data and is
    gitignored.
-2. Open `SiftDeck.xcodeproj` after `xcodegen generate` in this folder, pick
+2. Run `../../scripts/build-number.sh`, then `xcodegen generate` in this folder. Open `SiftDeck.xcodeproj`, pick
    your iPhone, Run. The app opens on made-up sample data.
 3. In the app: Lists > Log (top right) > Import deck.json…, pick it from iCloud Drive/Sift.
 4. Use it for a few days. Lists > Log > Share log.jsonl sends the decisions back.

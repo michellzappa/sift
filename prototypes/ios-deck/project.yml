@@ -5,15 +5,17 @@ options:
   bundleIdPrefix: app.sift
   deploymentTarget:
     iOS: "17.0"
+# The version of the app and its Share extension: VERSION at the repo root (the
+# Mac app has the same one) and the commit count.
+configFiles:
+  Debug: ../../Config/Sift.xcconfig
+  Release: ../../Config/Sift.xcconfig
 settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     DEVELOPMENT_TEAM: 992N457T8D
     CODE_SIGN_STYLE: Automatic
-    # The app and its Share extension must have the same version.
-    MARKETING_VERSION: "1.1.0"
-    CURRENT_PROJECT_VERSION: "1"
 targets:
   SiftDeck:
     type: application

@@ -4,18 +4,26 @@ set -euo pipefail
 # Sift for iPhone to TestFlight: archive, export an App Store IPA, upload.
 # Runs on the laptop (signing stays here) under the machine lock.
 #
-#   ./scripts/testflight-ios.sh "What to test in this build"
+#   ./scripts/testflight-ios.sh                    notes from the changelog
+#   ./scripts/testflight-ios.sh "What to test"     your own notes
 #
-# The version is MARKETING_VERSION in prototypes/ios-deck/project.yml. The
-# build number is the commit count, so every upload is higher than the last.
+# Run it on the release commit, after scripts/cut-release.sh. The version is
+# VERSION, the same as the Mac app. The build number is the commit count, so
+# every upload is higher than the last. The build then goes to the public group
+# for Apple's beta review.
 # Needs: the asc CLI signed in (asc auth doctor), the App Store Connect app
 # "Sift" (bundle com.centaur-labs.sift), Xcode signed in to team 992N457T8D.
 
-NOTES="${1:-Bug fixes and improvements.}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+NOTES="${1:-$(node vendor/factory/changelog.mjs --notes "$(cat VERSION)" --plain)}"
+[[ -n "$NOTES" ]] || { echo "No notes for $(cat VERSION): give them as the first argument"; exit 1; }
+# The group "Public" (testflight.apple.com/join/183k9bZC).
+GROUP_ID="93ebfa74-838e-49cb-9b9e-1046ad0b1c0e"
 DECK="$ROOT/prototypes/ios-deck"
 OUT="$DECK/build/testflight"
-BUILD_NUMBER="$(git -C "$ROOT" rev-list --count HEAD)"
+# Also writes Config/Version.xcconfig, which holds the version of both targets.
+BUILD_NUMBER="$("$ROOT/scripts/build-number.sh")"
 
 APP_ID="$(asc apps list --bundle-id com.centaur-labs.sift --output json | python3 -c 'import json,sys; d=json.load(sys.stdin); d=d.get("data",d); print(d[0]["id"])')"
 [[ -n "$APP_ID" ]] || { echo "No App Store Connect app for com.centaur-labs.sift"; exit 1; }
@@ -43,7 +51,7 @@ echo "==> Archiving Sift for iPhone (build $BUILD_NUMBER)"
 build-lock "sift-ios-archive" xcodebuild archive \
     -project SiftDeck.xcodeproj -scheme SiftDeck -configuration Release \
     -destination "generic/platform=iOS" -archivePath "$OUT/Sift.xcarchive" \
-    -allowProvisioningUpdates CURRENT_PROJECT_VERSION="$BUILD_NUMBER" 2>&1 | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)"
+    -allowProvisioningUpdates 2>&1 | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)"
 [[ -d "$OUT/Sift.xcarchive" ]] || { echo "Archive failed"; exit 1; }
 
 echo "==> Exporting the IPA"
@@ -54,3 +62,7 @@ IPA="$(ls "$OUT"/*.ipa | head -1)"
 
 echo "==> Uploading $IPA"
 asc builds upload --app "$APP_ID" --ipa "$IPA" --test-notes "$NOTES" --locale "en-US" --wait
+
+echo "==> Sending build $BUILD_NUMBER to the public group"
+BUILD_ID="$(asc builds list --app "$APP_ID" --build-number "$BUILD_NUMBER" --output json | python3 -c 'import json,sys; d=json.load(sys.stdin); d=d.get("data",d); print(d[0]["id"])')"
+asc builds add-groups --build-id "$BUILD_ID" --group "$GROUP_ID" --submit --confirm
