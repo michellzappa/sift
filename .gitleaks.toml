@@ -1,0 +1,16 @@
+# The secrets scan (scripts/verify; factory standards/gates.md section 4).
+# The default rules, plus an allowlist for keys that are public by design.
+# Anything else stops a commit and fails CI. A real secret found here is a
+# rotation, not only a removed line.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public keys"
+regexTarget = "line"
+regexes = [
+  # Sparkle's EdDSA public key.
+  '''SPARKLE_PUBLIC_ED_KEY: "oJv2bwJYMNMgKMa9LcGrr5CFTySaLWncf7sDGwu8Pm4="''',
+  # The Chrome extension's public key: it fixes the extension id.
+  '''^\s*"key": "MII[A-Za-z0-9+/=]+",?\s*$''',
+]

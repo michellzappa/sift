@@ -1,0 +1,10 @@
+// The project config of the Mac app and the iPhone app (configFiles in
+// project.yml and prototypes/ios-deck/project.yml).
+//
+// Version.xcconfig holds MARKETING_VERSION (the VERSION file) and
+// CURRENT_PROJECT_VERSION (the commit count) for every target. It is
+// generated and ignored: scripts/build-number.sh writes it with
+// vendor/factory/version.mjs. A build without it stops here. Never set the
+// two keys in a project.yml: project settings win over this file.
+
+#include "Version.xcconfig"

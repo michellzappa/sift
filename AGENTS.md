@@ -14,9 +14,30 @@ transcripts), not only the link. Never add a Sift account, and never send
 library content (links, titles, text, theme names, notes) to any Sift server.
 The one exception is anonymous diagnostics (owner, 2026-11-15, below).
 
+## Factory
+
+Sift is a light repo of the factory (https://github.com/michellzappa/factory):
+no scheduled run works on it, and it follows these standards: agents,
+changelog, versioning, gates, privacy. The rules live there; this file holds
+only what is Sift's own. `vendor/factory/` is a synced copy: change the tool in
+the factory repo, then run `node ~/Dev/factory/tools/sync.mjs .` here.
+
+- Release (owner's standing rule): after each merged piece of work that a
+  person can see, cut a release. Never ask. `scripts/cut-release.sh` in the
+  background does the Mac. When the work reaches the iPhone app, run
+  `scripts/testflight-ios.sh` on the laptop from the release commit.
+- `VERSION` is the only place that holds the version, for the Mac app, the
+  iPhone app and their extensions. Only the release cut changes it.
+
 ## Commands
 
-- Gate: `remote-build 'xcodegen generate -q && xcodebuild -project Sift.xcodeproj -scheme Sift -configuration Debug -destination "platform=macOS" CODE_SIGNING_ALLOWED=NO build'`
+- Hooks, once per clone: `git config core.hooksPath .githooks`.
+- Gate: `scripts/verify --staged` (pre-commit), `--changed` (pre-push), all of
+  it with no flag (builds both apps on mz-mini). CI runs the same script:
+  `checks.yml` on Linux, `build.yml` on a Mac (GitHub's, until the repository
+  variable `MAC_RUNNER` names a runner on mz-mini).
+- Before any `xcodegen` or `xcodebuild` by hand: `./scripts/build-number.sh`. It
+  writes `Config/Version.xcconfig` (ignored); a build without it stops.
 - Install on the laptop: `./scripts/build-app.sh` (signs and copies to /Applications).
 - XcodeGen is the source of truth. `Sift.xcodeproj` is generated and ignored.
 
@@ -91,12 +112,11 @@ The one exception is anonymous diagnostics (owner, 2026-11-15, below).
   bundle `com.centaur-labs.sift` (app.sift.ios was not available), App
   Store Connect app 6835794611, store name "Sift: Scan, Watch, Read"
   ("Sift" and "Sift Reader" are taken; the home screen says Sift).
-  Upload: `./scripts/testflight-ios.sh "what to test"` on the laptop
-  (archive under build-lock, build number = commit count, `asc builds
-  upload`). Public group "Public", link testflight.apple.com/join/183k9bZC,
-  listed on michellzappa.com (lib/apps.ts). New builds for the public
-  group: `asc builds add-groups --app 6835794611 --latest --group
-  93ebfa74-838e-49cb-9b9e-1046ad0b1c0e --submit --confirm`.
+  Upload: `./scripts/testflight-ios.sh` on the laptop (archive under
+  build-lock, version from `VERSION`, build number = commit count). It also
+  sends the build to the public group "Public" for beta review, link
+  testflight.apple.com/join/183k9bZC, listed on michellzappa.com
+  (lib/apps.ts).
 
 ## Decisions
 
@@ -348,12 +368,12 @@ The one exception is anonymous diagnostics (owner, 2026-11-15, below).
   label and count above the bar. The banner above the list shows decisions
   only (unsorted links, no themes) and hides while sorting or discovery
   runs. A new background job adds its row to `activities`, never its own bar.
-- Changelog (2026-11-15, Headroom's logic, now HouseKit's): `CHANGELOG.md`
-  is the one source. Add `## X.Y.Z - YYYY-MM-DD` with `### Added/Changed/
-  Fixed` before tagging; release.yml fails without it
-  (`scripts/changelog-section.sh`) and uses the section as the GitHub
-  release notes. The file ships in Resources: Sift > Version History…
-  (Window `version-history`) and Settings > About show it.
+- Changelog (2026-12-30, the factory standard): one visible change is one file
+  in `changelog/updates/` in the same PR (`changelog/README.md`); CI fails a
+  change of app code without one. Never edit `CHANGELOG.md`: the release cut
+  writes its section from the waiting files, and the release workflow takes
+  the GitHub release notes from it. The file ships in Resources: Sift >
+  Version History… (Window `version-history`) and Settings > About show it.
 - Settings layout (2026-11-15, owner): the HouseKit shell, panes General,
   How It Works (2026-11-16: the concept diagram
   `docs/images/how-sift-works.svg`, shipped in Resources and used by the
