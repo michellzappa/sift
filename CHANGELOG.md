@@ -5,6 +5,16 @@ visible change is one file in `changelog/updates/` (see `changelog/README.md`).
 The release cut (`scripts/cut-release.sh`) writes the section here. Sift ships
 this file and shows it in Settings > About and in Sift > Version History.
 
+## 1.9.1 - 2026-12-30
+
+### Added
+
+- **See the posts and videos friends sent you.** Turn on Shared with You in Settings > Inputs. Sift lists the Instagram posts and reels and the TikTok videos from your direct messages, with who sent them. A few reach Today, and the iPhone has the list in the Themes menu. It needs an Instagram export that includes messages, or a TikTok export, and it keeps no message text.
+
+### Fixed
+
+- **Settings now says where your theme notes go.** Settings > You said that notes stay on this Mac. Theme notes go to Claude when you sort or discover themes, and the text now says so.
+
 ## 1.9.0 - 2026-12-30
 
 ### Added

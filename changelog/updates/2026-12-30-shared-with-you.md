@@ -4,6 +4,7 @@ date: 2026-12-30
 kind: new
 platforms: [mac, ios]
 refs: [sift#48]
+version: 1.9.1
 ---
 
 **See the posts and videos friends sent you.** Turn on Shared with You in
