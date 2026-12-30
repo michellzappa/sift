@@ -26,10 +26,10 @@ struct SharedLink: Equatable, Sendable {
         return nil
     }
 
-    private static func load<T: _ObjectiveCBridgeable & Sendable>(_ type: T.Type, _ provider: NSItemProvider) async -> T?
+    @MainActor private static func load<T: _ObjectiveCBridgeable & Sendable>(_ type: T.Type, _ provider: NSItemProvider) async -> T?
         where T._ObjectiveCType: NSItemProviderReading {
         await withCheckedContinuation { done in
-            _ = provider.loadObject(ofClass: type) { value, _ in done.resume(returning: value) }
+            _ = provider.loadObject(ofClass: type) { @Sendable value, _ in done.resume(returning: value) }
         }
     }
 
