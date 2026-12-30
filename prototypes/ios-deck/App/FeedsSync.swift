@@ -12,23 +12,13 @@ struct FeedsFile: Codable {
         var site, folder, provider, priority: String?
         var enabled: Bool
         var items: Int
+        /// Its newest post; nil from a Mac before 1.9.
+        var last: Date?
     }
     var schema: Int
     var feeds: [Row]
     /// Request id → "working", "followed", "failed" or "done".
     var requests: [String: String]
-}
-
-struct PhoneFeedRequest: Codable, Hashable, Identifiable {
-    var id: String
-    var kind: String
-    var input: String?
-    var feedID: String?
-    var folder: String?
-    var priority: String?
-    /// Your Graph: the creator a follow comes from, or the one to hide or show.
-    var creator: String? = nil
-    var at: Date
 }
 
 /// The Mac's `FeedPriority`, by raw value.
@@ -121,6 +111,7 @@ extension Store {
 struct FeedsView: View {
     @Environment(Store.self) private var store
     @State private var adding = false
+    @AppStorage(FeedSort.key) private var sort = FeedSort.name
 
     private var folders: [String] {
         Array(Set(store.feedsShown.compactMap(\.folder))).sorted()
@@ -142,6 +133,7 @@ struct FeedsView: View {
             }
             ForEach([""] + folders, id: \.self) { folder in
                 let rows = store.feedsShown.filter { ($0.folder ?? "") == folder }
+                    .sorted { sort.before(($0.title, $0.last), ($1.title, $1.last)) }
                 if !rows.isEmpty {
                     Section(folder.isEmpty ? "Feeds" : folder) {
                         ForEach(rows) { row($0) }
@@ -157,6 +149,12 @@ struct FeedsView: View {
         .refreshable { store.sync() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Sort By", selection: $sort) { ForEach(FeedSort.allCases) { Text($0.title).tag($0) } }
+                } label: { Image(systemName: "arrow.up.arrow.down") }
+                    .accessibilityLabel("Sort")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { adding = true } label: { Image(systemName: "plus") }
             }
         }
@@ -171,7 +169,7 @@ struct FeedsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text("\(f.items)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            if let last = f.last { Text(FeedAge.short(last)).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
         }
         .swipeActions {
             Button(role: .destructive) { store.request("unfollow", feedID: f.id) } label: { Label("Unfollow", systemImage: "minus.circle") }
@@ -222,7 +220,7 @@ struct FollowSheet: View {
                         }
                     }
                 } footer: {
-                    Text("Your Mac finds the feed and follows it. New items reach Today here once the Mac has checked it.")
+                    Text("Your Mac finds the feed and follows it. New items reach Today here once the Mac has checked it. In Safari and other apps, Share > Sift follows a site too.")
                 }
                 Section("You can type") {
                     ForEach(examples, id: \.self) { e in

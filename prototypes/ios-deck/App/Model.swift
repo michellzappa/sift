@@ -180,6 +180,8 @@ final class Store {
     /// Marks made on this phone: its own file in iCloud Drive/Sift/seen.
     @ObservationIgnored var ownSeen: [String: SeenMark] = [:]
     @ObservationIgnored var saveTask: Task<Void, Never>?
+    /// Where you stopped reading, from every device (Sync.swift).
+    @ObservationIgnored var places = Places()
     /// The iCloud Drive/Sift folder, once the user picked it.
     var connectedFolder: String?
     /// Today from the Mac (Deck/today.json).
@@ -224,6 +226,7 @@ final class Store {
         log = Store.loadLog()
         ownSeen = Store.loadOwnSeen()
         seenMarks = ownSeen
+        places = Store.loadOwnPlaces()
         keptHere = Store.loadKeptHere()
         today = Store.loadToday()
         signals = Store.loadSignalsHere()

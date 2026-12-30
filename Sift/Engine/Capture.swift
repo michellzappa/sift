@@ -101,45 +101,49 @@ enum Readable {
         let title = meta(html, "og:title") ?? tag(html, "title").map(PreviewFetcher.plain) ?? ""
         let author = meta(html, "author") ?? meta(html, "article:author") ?? meta(html, "twitter:creator")
         let published = meta(html, "article:published_time") ?? meta(html, "date") ?? meta(html, "pubdate")
+        // The library keeps words: no pictures, and links as their text.
+        let text = article(html: html, base: URL(string: url)).filter { !HTMLMarkdown.isImage($0) }.joined(separator: "\n\n")
+            .replacingOccurrences(of: #"(?<!!)\[([^\]\n]+)\]\((?:https?|mailto):[^)\s]*\)"#, with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: "**", with: "")
+        guard text.count > 200, !ShellText.isJunk(text) else { return nil }
+        return Capture(url: url, title: title, author: author, site: site, published: published, kind: "article",
+                       text: String(text.prefix(400_000)))
+    }
+
+    /// The article for the reader, as Markdown with its pictures, links and
+    /// footnotes; nil when the page has no real text.
+    static func reader(html: String, url: String) -> String? {
+        let text = article(html: html, base: URL(string: url)).joined(separator: "\n\n")
+        let prose = HTMLMarkdown.prose(text)
+        guard prose.count > 200, !ShellText.isJunk(prose) else { return nil }
+        return text
+    }
+
+    /// The page's main text as Markdown blocks, without menu crumbs.
+    private static func article(html: String, base: URL?) -> [String] {
         var body = html
         // Prefer the article or main element when the page has one.
         for container in ["article", "main"] {
             if let inner = largest(container, in: html), inner.count > 1500 { body = inner; break }
         }
         if body == html, let b = tag(html, "body") { body = b }
-        // Drop what is never content.
-        for noise in ["script", "style", "noscript", "svg", "nav", "header", "footer", "aside", "form", "figure", "iframe", "button", "template"] {
-            body = body.replacingOccurrences(of: "<\(noise)\\b[^>]*>.*?</\(noise)>", with: " ", options: [.regularExpression, .caseInsensitive])
-        }
-        body = body.replacingOccurrences(of: "<!--.*?-->", with: " ", options: .regularExpression)
-        // Keep structure as Markdown.
-        body = body.replacingOccurrences(of: "<h1[^>]*>", with: "\n\n# ", options: [.regularExpression, .caseInsensitive])
-        body = body.replacingOccurrences(of: "<h2[^>]*>", with: "\n\n## ", options: [.regularExpression, .caseInsensitive])
-        body = body.replacingOccurrences(of: "<h[3-6][^>]*>", with: "\n\n### ", options: [.regularExpression, .caseInsensitive])
-        body = body.replacingOccurrences(of: "<li[^>]*>", with: "\n- ", options: [.regularExpression, .caseInsensitive])
-        body = body.replacingOccurrences(of: "<blockquote[^>]*>", with: "\n\n> ", options: [.regularExpression, .caseInsensitive])
-        body = body.replacingOccurrences(of: "</(p|div|section|h[1-6]|ul|ol|blockquote|tr|table)>", with: "\n\n", options: [.regularExpression, .caseInsensitive])
-        body = body.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
-        // Strip the remaining tags, decode entities, tidy whitespace, line by line.
-        let lines = body.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-            .components(separatedBy: "\n")
-            .map { line -> String in
-                let lead = line.trimmingCharacters(in: .whitespaces)
-                let prefix = ["### ", "## ", "# ", "- ", "> "].first { lead.hasPrefix($0) } ?? ""
-                let rest = PreviewFetcher.plain(String(lead.dropFirst(prefix.count)))
-                return rest.isEmpty ? "" : prefix + rest
-            }
-        // Keep headings and lines that read like sentences; drop menu crumbs.
         var kept: [String] = []
-        for line in lines where !line.isEmpty {
-            let isHeading = line.hasPrefix("#")
-            let isItem = line.hasPrefix("- ") || line.hasPrefix("> ")
-            if isHeading || (isItem && line.count > 25) || line.count > 60 { kept.append(line) }
-        }
-        let text = kept.joined(separator: "\n\n")
-        guard text.count > 200, !ShellText.isJunk(text) else { return nil }
-        return Capture(url: url, title: title, author: author, site: site, published: published, kind: "article",
-                       text: String(text.prefix(400_000)))
+        for block in HTMLMarkdown.blocks(body, base: base, page: true) where isContent(block) && kept.last != block { kept.append(block) }
+        // Headings and rules with nothing under them ("Related posts").
+        while let last = kept.last, last.hasPrefix("#") || last == "---" { kept.removeLast() }
+        return kept
+    }
+
+    /// Text that reads like sentences; not a menu, a tag row or a byline.
+    private static func isContent(_ block: String) -> Bool {
+        if ["#", "```", "|", "![", "[^"].contains(where: block.hasPrefix) || block == "---" { return true }
+        let words = block.replacingOccurrences(of: #"\[([^\]\n]+)\]\([^)\s]*\)"#, with: "", options: .regularExpression)
+        let all = block.replacingOccurrences(of: #"\]\([^)\s]*\)"#, with: "", options: .regularExpression)
+        let sentence = all.last.map { ".?!:…”\"’)".contains($0) } ?? false
+        // More than half links, and no sentence: a menu or related posts.
+        if words.count * 2 < all.count, !sentence { return false }
+        if block.range(of: #"^(?:- |\d+\. )"#, options: .regularExpression) != nil || block.hasPrefix(">") { return all.count > 25 }
+        return all.count > 60 || (sentence && all.count >= 8)
     }
 
     private static func largest(_ name: String, in html: String) -> String? {

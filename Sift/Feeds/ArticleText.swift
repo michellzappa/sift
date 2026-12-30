@@ -2,8 +2,8 @@ import Foundation
 
 /// The full article for a feed item that carries only a summary, like
 /// Reeder's and NetNewsWire's reader: fetch the page once, pull out the main
-/// text with `Readable` (the library's extractor, Markdown out), keep it in
-/// the feed's file. Paced per site by HostGate; off in demo mode.
+/// text with `Readable` (the library's extractor; here with its pictures,
+/// links and footnotes), keep it in the feed's file. Paced per site by HostGate; off in demo mode.
 enum ArticleText {
     static func fetch(_ link: String) async -> String? {
         guard !Demo.isOn, let url = URL(string: link), let host = url.host() else { return nil }
@@ -14,8 +14,7 @@ enum ArticleText {
               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               (http.value(forHTTPHeaderField: "Content-Type") ?? "text/html").contains("html") else { return nil }
         let html = String(decoding: data, as: UTF8.self)
-        guard let capture = Readable.extract(html: html, url: link, site: host.replacingOccurrences(of: "www.", with: "")) else { return nil }
-        return FeedParser.Text.cap(capture.text)
+        return FeedParser.Text.cap(Readable.reader(html: html, url: (response.url ?? url).absoluteString))
     }
 }
 

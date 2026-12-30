@@ -1,7 +1,8 @@
 import Foundation
 
 enum TodayStore {
-    /// The saved source that holds what the user kept from Today.
+    /// The saved source that holds what the user kept: from Today, and
+    /// from the Share sheet.
     static let keptSourceID = "kept"
     /// Items kept on other devices: iCloud Drive/Sift/kept/<device>.json.
     static var deviceFolder: URL { CloseList.folder.appending(path: "kept", directoryHint: .isDirectory) }
@@ -21,7 +22,7 @@ extension AppModel {
 
     func isKept(_ url: String) -> Bool { state.kept.contains { $0.url == url } }
 
-    /// Kept items as links of the saved source "Kept from Today". Their feed
+    /// Kept items as links of the saved source "Kept". Their feed
     /// text and image fill the preview until Sift captures the page.
     func keptTabs() -> [SafariTab] {
         state.kept.sorted { $0.kept > $1.kept }.map { k in
@@ -61,7 +62,9 @@ extension AppModel {
             snoozed: (state.discoverySnoozedUntil ?? .distantPast) > Date(),
             networkOf: networkOfFeed, networkDials: networkDials,
             networkLearned: networkStats(events: events).mapValues(\.learned))
-        let fresh = TodayBuilder.build(input)
+        let built = TodayBuilder.build(input)
+        let fresh = built.picks
+        if built.leftOut != leftOut { leftOut = built.leftOut }
         // Old digests (URL titles, "New from") are dropped, not merged.
         let stale = state.today?.picks.contains { $0.title.hasPrefix("http") || $0.reason.hasPrefix("New from ") } ?? false
         let old = (force || stale) ? [] : TodayBuilder.stillCurrent(state.today?.picks ?? [], feeds: state.feeds)
@@ -235,18 +238,53 @@ extension AppModel {
         let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
         var have = Set(state.kept.map(\.url))
         var added: [KeptItem] = []
+        var seen: [String] = []
         for file in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where file.pathExtension == "json" {
             guard let data = try? Data(contentsOf: file), let items = try? d.decode([KeptItem].self, from: data) else { continue }
-            for item in items where have.insert(item.url).inserted { added.append(item) }
+            // A file from the Share sheet is read once, then it goes, so an
+            // item you remove later does not come back.
+            let shared = Self.isShared(file), id = "kept/" + file.lastPathComponent
+            if shared {
+                if state.phoneRequests[id] != nil {
+                    if (try? FileManager.default.removeItem(at: file)) != nil { state.phoneRequests[id] = nil }
+                    continue
+                }
+                state.phoneRequests[id] = "done"
+            }
+            for item in items where Self.isWebLink(item.url) && have.insert(item.url).inserted {
+                added.append(item)
+                // Something you shared is there to read: it stays unseen.
+                if !shared { seen.append(item.url) }
+            }
         }
         guard !added.isEmpty else { return }
         state.kept += added
-        setSeen(added.map(\.url), true)
+        setSeen(seen, true)
         writeTodayForPhone()
         reload()
     }
 
-    /// Keeps an offered item: it becomes saved, in "Kept from Today", and
+    static func isWebLink(_ url: String) -> Bool {
+        guard let u = URL(string: url), let scheme = u.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return false }
+        return u.host()?.isEmpty == false
+    }
+
+    /// Keeps a link that no feed offered: the Share sheet, or sift://keep.
+    /// It stays unseen, and Sift reads the page like any saved link.
+    func keepLink(_ url: String, title: String? = nil) {
+        guard !Demo.isOn else { exportMessage = Demo.offMessage; return }
+        guard Self.isWebLink(url) else { note("Not a web link"); return }
+        let host = (URL(string: url)?.host() ?? "").replacingOccurrences(of: "www.", with: "")
+        let name = String((title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
+        guard !isKept(url) else { note("Already kept"); return }
+        state.kept.append(KeptItem(url: url, title: name.isEmpty ? host : name, date: nil, kept: Date(),
+                                   feedID: nil, feedTitle: host, summary: "", image: nil))
+        writeTodayForPhone()
+        reload()
+        note("Kept \(name.isEmpty ? host : name)")
+    }
+
+    /// Keeps an offered item: it becomes saved, in "Kept", and
     /// goes through capture, themes and search like any saved link.
     func keep(_ pick: TodayPick) {
         guard !isKept(pick.url) else { return }

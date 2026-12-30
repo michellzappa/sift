@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Today: what your feeds offer, as a short digest that ends. A row opens the
 /// page next to the list and counts as seen. S (or the context menu, or Keep
-/// above the page) keeps an item: it moves into "Kept from Today" and from
+/// above the page) keeps an item: it moves into "Kept" and from
 /// there into the library. Nothing here is saved until you keep it.
 struct TodayView: View {
     @Environment(AppModel.self) private var model
@@ -66,7 +66,7 @@ struct FeedItemsView: View {
 
     var body: some View {
         let picks = model.items(of: feeds)
-        OfferedList(picks: picks, header: HStack {
+        OfferedList(picks: picks, leftOut: model.leftOut, header: HStack {
             if feeds.count == 1 {
                 FeedStandingBar(feed: feeds[0])
             } else {
@@ -93,6 +93,8 @@ struct FeedItemsView: View {
 struct OfferedList<Header: View, Empty: View>: View {
     @Environment(AppModel.self) private var model
     let picks: [TodayPick]
+    /// Address → why Today left the item out (feed and folder lists).
+    var leftOut: [String: String] = [:]
     /// The picks in the current mode (Scan, Watch, Read or All), in the
     /// order on screen: theme sections first when grouped.
     private var shown: [TodayPick] { grouped ? sections.flatMap(\.items) : model.inMode(picks) }
@@ -136,7 +138,7 @@ struct OfferedList<Header: View, Empty: View>: View {
             if showPane, let pick = shown.first(where: { $0.url == selected }) {
                         VStack(spacing: 0) {
                             HStack {
-                                Text(pick.reason.isEmpty ? pick.feedTitle : pick.reason).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                                Text(pick.reason.isEmpty ? (note(pick) ?? pick.feedTitle) : pick.reason).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                                 Spacer()
                                 LightActionsButtons(pick: pick)
                                 if !showPage { ReaderSettingsButton().buttonStyle(.borderless) }
@@ -163,7 +165,7 @@ struct OfferedList<Header: View, Empty: View>: View {
                                 } else {
                                     Button("Keep") { model.keep(pick) }
                                         .buttonStyle(.borderedProminent)
-                                        .help("Keep it: it moves into Kept from Today and into your library. (S)")
+                                        .help("Keep it: it moves into Kept and into your library. (S)")
                                 }
                             }
                             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -316,9 +318,16 @@ struct OfferedList<Header: View, Empty: View>: View {
         theme.map { model.themeColor($0) } ?? .secondary
     }
 
+    /// "Not in Today: feed limit reached", for an item you can still read.
+    private func note(_ pick: TodayPick) -> String? {
+        guard let why = leftOut[pick.url], !model.isSeen(pick.url), !model.isKept(pick.url),
+              !model.todayPicks.contains(where: { $0.url == pick.url }) else { return nil }
+        return "Not in Today: \(why)"
+    }
+
     /// One list row. `i` is its place in `shown`, for Scan's scrolled-past rule.
     private func row(_ pick: TodayPick, _ i: Int) -> some View {
-        TodayRow(pick: pick, mode: model.listMode)
+        TodayRow(pick: pick, mode: model.listMode, note: note(pick))
             .tag(pick.url)
             .id(pick.url)
             .contextMenu { menu(pick) }
@@ -377,6 +386,8 @@ private struct TodayRow: View {
     let pick: TodayPick
     /// Scan: no picture and no summary. Read: reading time and three lines.
     var mode: ReadingMode? = nil
+    /// Why Today left it out.
+    var note: String? = nil
 
     /// The summary, or the article's first line when the feed's summary says
     /// nothing ("…", empty).
@@ -384,8 +395,10 @@ private struct TodayRow: View {
         let summary = pick.summary.trimmingCharacters(in: .whitespacesAndNewlines)
         if summary.count >= 12 { return summary }
         guard let content = pick.content else { return summary }
-        let first = content.components(separatedBy: "\n\n").first { !$0.hasPrefix("#") && $0.count > 20 } ?? ""
-        return first.replacingOccurrences(of: #"[*_`>\[\]]|\(https?://[^)]+\)"#, with: "", options: .regularExpression)
+        let first = content.components(separatedBy: "\n\n").first {
+            !$0.hasPrefix("#") && $0.count > 20 && !HTMLMarkdown.isImage($0) && !HTMLMarkdown.isTable($0) && !HTMLMarkdown.isNote($0)
+        } ?? ""
+        return HTMLMarkdown.prose(first).replacingOccurrences(of: #"[*_`>\[\]]|\(https?://[^)]+\)"#, with: "", options: .regularExpression)
     }
 
     /// "8 min read" in Read, from the text Sift has.
@@ -442,6 +455,8 @@ private struct TodayRow: View {
                     .labelStyle(.titleAndIcon)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(pick.wildcard ? Color.purple : (pick.hot == true ? Color.red : Color.orange))
+                } else if let note {
+                    Text(note).font(.caption).foregroundStyle(.tertiary)
                 }
             }
             Spacer(minLength: 0)
@@ -467,7 +482,7 @@ struct FeedReader: View {
     }
 
     var body: some View {
-        ScrollView {
+        ReaderScroll(place: model.places.place(pick.url), ready: content != nil, onPlace: { model.setPlace($0, for: pick.url) }) {
             VStack(alignment: .leading, spacing: 16) {
                 ReaderHeader(title: pick.title,
                              byline: [pick.feedTitle, pick.date?.formatted(date: .abbreviated, time: .shortened),

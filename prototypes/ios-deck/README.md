@@ -31,7 +31,7 @@ Sift, Starlings or any server. Delete this folder once the answers are in.
   keeps, swipe left switches seen. Each tab is one stream that ends:
   Today first, then "From your Library", your unseen saved items in that
   mode. Themes follows: the interest graph on top (tap a hub), your
-  themes with what waits in each mode, and a page per theme with a shelf
+  themes with what is in Today, and a page per theme with a shelf
   per mode and its linked themes. Review Deck, Feeds and Log are in the
   Themes menu.
 - **Deck:** seven cards across themes (or one theme from the top-right menu).
@@ -62,6 +62,9 @@ Sift, Starlings or any server. Delete this folder once the answers are in.
   `iCloud Drive/Sift/signals/iphone-<id>.json` for the Mac's ranking:
   dwell (seconds on screen, 1.5 s or more), skip, open, keep, unseen and
   play. A copy stays in the app's Documents (`signals-here.json`).
+
+- **Share sheet:** the `SiftShare` target. Keep or Follow This Site writes a
+  `share-<uuid>.json` file that the Mac picks up from `kept/` or `follows/`.
 
 `App/sample-deck.json` is the export of Sift's demo data (`--demo`), so it is
 safe to commit.

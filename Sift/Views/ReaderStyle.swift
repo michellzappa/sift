@@ -118,21 +118,54 @@ struct ReaderHeader: View {
     }
 }
 
-/// A whole Markdown text, block by block, with paragraph spacing.
+/// A whole Markdown text, block by block, with paragraph spacing. A footnote
+/// opens under the paragraph that has its mark; tap the mark again to close it.
 struct ReaderText: View {
     @Environment(\.readerStyle) private var style
+    @Environment(\.openURL) private var openURL
     let markdown: String
+    @State private var open: Set<Int> = []
 
     var body: some View {
+        let all = Self.blocks(markdown)
+        let notes = Self.notes(all)
         VStack(alignment: .leading, spacing: style.paragraphSpacing) {
-            ForEach(Array(Self.blocks(markdown).enumerated()), id: \.offset) { _, block in
+            ForEach(Array(all.filter { !HTMLMarkdown.isNote($0) }.enumerated()), id: \.offset) { _, block in
                 ReaderBlock(block: block)
+                ForEach(Self.marks(in: block).filter { open.contains($0) && notes[$0] != nil }, id: \.self) { n in
+                    ReaderNote(number: n, text: notes[n] ?? "") { toggle(n) }
+                }
             }
         }
+        .environment(\.openURL, OpenURLAction { url in
+            guard url.scheme == ReaderBlock.noteScheme else { openURL(url); return .handled }
+            if let n = Int(url.absoluteString.drop { !$0.isNumber }) { toggle(n) }
+            return .handled
+        })
+    }
+
+    private func toggle(_ n: Int) {
+        withAnimation(.snappy) { if open.remove(n) == nil { open.insert(n) } }
+    }
+
+    /// The footnotes, `[^1]: text`, by number.
+    private static func notes(_ blocks: [String]) -> [Int: String] {
+        var out: [Int: String] = [:]
+        for b in blocks where HTMLMarkdown.isNote(b) {
+            guard let end = b.range(of: "]: "), let n = Int(b[..<end.lowerBound].dropFirst(2)) else { continue }
+            out[n] = String(b[end.upperBound...])
+        }
+        return out
+    }
+
+    /// The footnote marks in a block, in order.
+    private static func marks(in block: String) -> [Int] {
+        guard block.contains("[^") else { return [] }
+        return block.matches(of: /\[\^(\d{1,4})\]/).compactMap { Int($0.output.1) }
     }
 
     /// Blocks split on blank lines, keeping ``` code blocks whole. A long
-    /// block of captions breaks every 80 words.
+    /// block of captions (no sentences) breaks every 80 words.
     static func blocks(_ text: String) -> [String] {
         var out: [String] = []
         var code: String?
@@ -157,7 +190,7 @@ struct ReaderText: View {
             let b = quoteNext && !block.hasPrefix(">") ? "> " + block : block
             quoteNext = false
             let words = b.split(separator: " ")
-            if words.count > 160, !b.hasPrefix("```"), !b.contains("\n") {
+            if words.count > 160, isCaptions(b, words: words.count) {
                 stride(from: 0, to: words.count, by: 80).forEach { merged.append(words[$0..<min($0 + 80, words.count)].joined(separator: " ")) }
             } else {
                 merged.append(b)
@@ -165,10 +198,42 @@ struct ReaderText: View {
         }
         return merged
     }
+
+    /// A transcript without punctuation; an author's long paragraph stays whole.
+    private static func isCaptions(_ b: String, words: Int) -> Bool {
+        guard !b.contains("\n"), !["```", "![", "[^", "- ", "|", ">", "#"].contains(where: b.hasPrefix), !b.contains("](") else { return false }
+        let sentences = b.components(separatedBy: ". ").count + b.components(separatedBy: "? ").count - 1
+        return words > 600 || words / sentences > 80
+    }
+}
+
+/// An open footnote: smaller, beside a line in the tint.
+private struct ReaderNote: View {
+    @Environment(\.readerStyle) private var style
+    let number: Int
+    let text: String
+    let close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: style.size * 0.5) {
+            VStack(alignment: .leading, spacing: style.size * 0.4) {
+                ForEach(Array(text.split(separator: "\n").enumerated()), id: \.offset) { i, line in
+                    ReaderBlock(block: i == 0 && !line.hasPrefix("![") ? "\(number). \(line)" : String(line))
+                }
+            }
+            .environment(\.readerStyle, ReaderStyle(size: (style.size * 0.86).rounded(), serif: style.serif))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: close) { Image(systemName: "xmark").font(style.byline).padding(4).contentShape(Rectangle()) }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .accessibilityLabel("Close footnote")
+        }
+        .padding(style.size * 0.6)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.08)))
+    }
 }
 
 /// One Markdown block: a heading, a quote, a list, a code block, an image,
-/// a rule or a paragraph. Inline Markdown (links, emphasis, code) renders
+/// a table, a rule or a paragraph. Inline Markdown (links, emphasis, code) renders
 /// natively; links take the tint and open through the view's `openURL`.
 struct ReaderBlock: View {
     @Environment(\.readerStyle) private var style
@@ -189,23 +254,19 @@ struct ReaderBlock: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, style.size * 0.4)
         } else if b.hasPrefix(">") {
-            Text(Self.inline(b.split(separator: "\n").map { $0.drop { $0 == ">" || $0 == " " } }.joined(separator: "\n")))
-                .font(style.body)
-                .lineSpacing(style.lineSpacing)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, style.size)
-                .overlay(alignment: .leading) { Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 2) }
-        } else if let url = Self.image(b) {
-            AsyncImage(url: url) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFit()
-                        .frame(maxWidth: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                } else if phase.error == nil {
-                    RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)).frame(height: 160)
+            // A quote holds blocks of its own: pictures, lists, quotes.
+            VStack(alignment: .leading, spacing: style.paragraphSpacing * 0.7) {
+                ForEach(Array(Self.quoted(b).enumerated()), id: \.offset) { _, inner in
+                    ReaderBlock(block: inner)
                 }
             }
+            .foregroundStyle(.secondary)
+            .padding(.leading, style.size)
+            .overlay(alignment: .leading) { Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 2) }
+        } else if let picture = Self.picture(b) {
+            ReaderImage(url: picture.url, alt: picture.alt)
+        } else if let table = Self.table(b) {
+            ReaderTable(header: table.header, rows: table.rows)
         } else if b == "---" || b == "***" {
             Divider().padding(.vertical, style.size * 0.5)
         } else if Self.listMarker(b) != nil {
@@ -213,14 +274,20 @@ struct ReaderBlock: View {
                 ForEach(Array(b.split(separator: "\n").enumerated()), id: \.offset) { _, line in
                     let item = String(line).trimmingCharacters(in: .whitespaces)
                     let marker = Self.listMarker(item)
+                    // Four spaces a level; a line without a marker belongs
+                    // to the item above it.
+                    let level = max(line.prefix { $0 == " " }.count / 4 - (marker == nil ? 1 : 0), 0)
                     HStack(alignment: .firstTextBaseline, spacing: style.size * 0.5) {
                         Text(marker.map { $0.number ?? "•" } ?? "")
                             .foregroundStyle(.secondary)
-                            .frame(width: style.size * 1.1, alignment: .trailing)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .frame(minWidth: style.size * 1.1, alignment: .trailing)
                         Text(Self.inline(marker.map { String(item.dropFirst($0.length)) } ?? item))
                             .lineSpacing(style.lineSpacing)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .padding(.leading, CGFloat(level) * style.size * 1.5)
                 }
             }
             .font(style.body)
@@ -250,17 +317,152 @@ struct ReaderBlock: View {
     }
 
     /// A block that is one image, `![alt](address)`.
-    static func image(_ s: String) -> URL? {
-        guard s.hasPrefix("!["), s.hasSuffix(")"), !s.contains("\n"),
-              let open = s.range(of: "](") else { return nil }
+    static func picture(_ s: String) -> (url: URL, alt: String)? {
+        guard HTMLMarkdown.isImage(s), let open = s.range(of: "](", options: .backwards) else { return nil }
         let inside = s[open.upperBound..<s.index(before: s.endIndex)]
         let address = inside.split(separator: " ").first.map(String.init) ?? ""
-        guard address.hasPrefix("http") else { return nil }
-        return URL(string: address)
+        guard address.hasPrefix("http"), let url = URL(string: address) else { return nil }
+        return (url, String(s[s.index(s.startIndex, offsetBy: 2)..<open.lowerBound]))
     }
 
-    static func inline(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    /// The blocks inside a quote, without the marks.
+    static func quoted(_ s: String) -> [String] {
+        let lines = s.split(separator: "\n", omittingEmptySubsequences: false).map { line -> Substring in
+            guard line.hasPrefix(">") else { return line }
+            let rest = line.dropFirst()
+            return rest.hasPrefix(" ") ? rest.dropFirst() : rest
+        }
+        // Never the same text again, or the view would not end.
+        return ReaderText.blocks(lines.joined(separator: "\n")).filter { $0 != s }
+    }
+
+    /// A pipe table: its header (nil when empty) and its rows.
+    static func table(_ s: String) -> (header: [String]?, rows: [[String]])? {
+        guard HTMLMarkdown.isTable(s) else { return nil }
+        let lines = s.split(separator: "\n").map { line in
+            line.replacingOccurrences(of: "\\|", with: "\u{1F}").trimmingCharacters(in: .whitespaces)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "|")).components(separatedBy: "|")
+                .map { $0.replacingOccurrences(of: "\u{1F}", with: "|").trimmingCharacters(in: .whitespaces) }
+        }
+        guard lines.count >= 3, lines[1].allSatisfy({ !$0.isEmpty && $0.allSatisfy { "-: ".contains($0) } }) else { return nil }
+        return (lines[0].allSatisfy(\.isEmpty) ? nil : lines[0], Array(lines[2...]))
+    }
+
+    /// Footnote marks are links of this scheme; `ReaderText` opens the note.
+    static let noteScheme = "sift-note"
+
+    static func inline(_ text: String) -> AttributedString {
+        let s = text.replacingOccurrences(of: #"\[\^(\d{1,4})\]"#, with: #"[\\[$1\\]](\#(noteScheme):$1)"#, options: .regularExpression)
+        return (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    }
+}
+
+/// A picture in the text, at its own shape and never larger than it is. Its
+/// alt text shows below it when it cannot load; a tap then opens the file.
+struct ReaderImage: View {
+    @Environment(\.readerStyle) private var style
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.openURL) private var openURL
+    let url: URL
+    let alt: String
+    @State private var image: PlatformImage?
+    @State private var failed = false
+
+    /// Drawings (SVG) are mostly dark lines on nothing: give them paper.
+    private var isDrawing: Bool { url.pathExtension.lowercased() == "svg" }
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(platform: image).resizable().scaledToFit()
+                    .padding(isDrawing && scheme == .dark ? 8 : 0)
+                    .background(isDrawing && scheme == .dark ? Color.white : .clear)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .frame(maxWidth: isDrawing ? .infinity : image.size.width, maxHeight: 900)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel(alt.isEmpty ? "Picture" : alt)
+            } else if failed {
+                Button { openURL(url) } label: {
+                    Label(alt.isEmpty ? "Open picture" : alt, systemImage: "photo").font(style.byline).multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+            } else {
+                RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)).frame(height: 160)
+            }
+        }
+        .task(id: url) {
+            guard image == nil else { return }
+            image = await ReaderPictures.load(url)
+            failed = image == nil && !Task.isCancelled
+        }
+    }
+}
+
+/// Pictures of the open article. `AsyncImage` cannot draw SVG and forgets a
+/// picture when its view goes away.
+enum ReaderPictures {
+    @MainActor private static let cache: NSCache<NSURL, PlatformImage> = {
+        let c = NSCache<NSURL, PlatformImage>()
+        c.countLimit = 60
+        return c
+    }()
+
+    @MainActor static func load(_ url: URL) async -> PlatformImage? {
+        if let hit = cache.object(forKey: url as NSURL) { return hit }
+        guard let (data, response) = try? await URLSession.shared.data(from: url),
+              ((response as? HTTPURLResponse)?.statusCode ?? 200) < 400, data.count < 30_000_000,
+              let image = PlatformImage(data: data), image.size.width > 0 else { return nil }
+        cache.setObject(image, forKey: url as NSURL)
+        return image
+    }
+}
+
+#if os(macOS)
+typealias PlatformImage = NSImage
+#else
+typealias PlatformImage = UIImage
+#endif
+
+private extension Image {
+    init(platform image: PlatformImage) {
+        #if os(macOS)
+        self.init(nsImage: image)
+        #else
+        self.init(uiImage: image)
+        #endif
+    }
+}
+
+/// A data table. A wide one scrolls sideways; the text around it does not.
+struct ReaderTable: View {
+    @Environment(\.readerStyle) private var style
+    let header: [String]?
+    let rows: [[String]]
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            Grid(alignment: .topLeading, horizontalSpacing: style.size, verticalSpacing: style.size * 0.5) {
+                if let header {
+                    GridRow { cells(header, bold: true) }
+                    Divider()
+                }
+                ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                    if i > 0 { Divider().opacity(0.5) }
+                    GridRow { cells(row, bold: false) }
+                }
+            }
+            .padding(style.size * 0.6)
+        }
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.06)))
+    }
+
+    private func cells(_ row: [String], bold: Bool) -> some View {
+        ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+            Text(ReaderBlock.inline(cell))
+                .font(.system(size: (style.size * 0.86).rounded(), weight: bold ? .semibold : .regular))
+                .frame(maxWidth: style.size * 18, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

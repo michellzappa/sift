@@ -23,9 +23,13 @@ app="build/DerivedData/Build/Products/$config/Sift.app"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build" "$app/Contents/Info.plist"
 identity="${SIGN_IDENTITY:-Apple Development}"
 # Nested code first: the MCP server and the Chrome helper in Contents/MacOS,
+# the Share extension in Contents/PlugIns,
 # then the app around them.
 codesign --force --sign "$identity" --identifier app.sift.sift-mcp --options runtime "$app/Contents/MacOS/sift-mcp"
 codesign --force --sign "$identity" --identifier app.sift.sift-chrome --options runtime "$app/Contents/MacOS/sift-chrome"
+# The Share extension keeps its own entitlements (the sandbox): without them
+# macOS does not load it.
+codesign --force --sign "$identity" --entitlements SiftShare/SiftShare.entitlements --options runtime "$app/Contents/PlugIns/SiftShare.appex"
 # Sparkle ships signed by its own team; hardened runtime refuses to load a
 # framework from another team, so sign it with ours.
 codesign --force --deep --sign "$identity" --options runtime "$app/Contents/Frameworks/Sparkle.framework"

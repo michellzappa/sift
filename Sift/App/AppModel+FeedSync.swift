@@ -39,6 +39,8 @@ extension AppModel {
             var site, folder, provider, priority: String?
             var enabled: Bool
             var items: Int
+            /// Its newest post.
+            var last: Date?
         }
         struct File: Encodable {
             var schema = 1
@@ -47,9 +49,9 @@ extension AppModel {
         }
         let rows = state.feeds.filter { $0.trial == nil }.map {
             Row(id: $0.id, title: $0.title, url: $0.url, site: $0.site, folder: $0.category, provider: $0.provider,
-                priority: $0.priority, enabled: $0.enabled, items: feedItemCounts[$0.id] ?? 0)
+                priority: $0.priority, enabled: $0.enabled, items: feedItemCounts[$0.id] ?? 0, last: feedLastPosts[$0.id])
         }.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]
+        let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = [.sortedKeys]
         guard let data = try? e.encode(File(feeds: rows, requests: state.phoneRequests)) else { return }
         let dir = CloseList.folder.appending(path: "Deck", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -57,6 +59,9 @@ extension AppModel {
         if (try? Data(contentsOf: url)) == data { return }
         try? data.write(to: url, options: .atomic)
     }
+
+    /// A file the phone's Share sheet wrote to kept/ or follows/: one per share.
+    static func isShared(_ file: URL) -> Bool { file.lastPathComponent.hasPrefix("share-") }
 
     /// Reads every device's follows/ file and acts on requests not handled yet.
     func mergeDeviceFollows() {
@@ -66,7 +71,13 @@ extension AppModel {
         var pending: [PhoneFeedRequest] = []
         for file in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where file.pathExtension == "json" {
             guard let data = try? Data(contentsOf: file), let list = try? d.decode([PhoneFeedRequest].self, from: data) else { continue }
-            pending += list.filter { state.phoneRequests[$0.id] == nil }
+            let open = list.filter { state.phoneRequests[$0.id] == nil }
+            pending += open
+            // A file from the Share sheet holds one request. A day after it
+            // was handled it goes.
+            if Self.isShared(file), open.isEmpty, list.allSatisfy({ $0.at < Date().addingTimeInterval(-86_400) }) {
+                try? FileManager.default.removeItem(at: file)
+            }
         }
         guard !pending.isEmpty else { return }
         for r in pending.sorted(by: { $0.at < $1.at }) {

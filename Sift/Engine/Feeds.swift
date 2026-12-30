@@ -58,8 +58,8 @@ struct FeedEntry: Codable, Hashable, Sendable {
     /// Plain text, at most about 1,200 characters.
     var summary: String
     var image: String?
-    /// The full item as Markdown (headings, emphasis, links, lists, quotes,
-    /// code), when the feed carries more than a summary. Nil in files from
+    /// The full item as Markdown (`HTMLMarkdown`: headings, emphasis, links,
+    /// images, lists, quotes, code, tables, footnotes), when the feed carries more than a summary. Nil in files from
     /// before 1.2.
     var content: String? = nil
 }
@@ -179,7 +179,7 @@ enum FeedParser {
         let entries = (f.items ?? []).compactMap { i -> FeedEntry? in
             guard let link = i.url ?? i.external_url, let u = URL(string: link, relativeTo: base) else { return nil }
             let text = i.content_text ?? i.summary ?? i.content_html.map(PreviewFetcher.plain) ?? ""
-            let full = i.content_html.map(Text.markdown) ?? i.content_text
+            let full = i.content_html.map { HTMLMarkdown.convert($0, base: u.absoluteURL) } ?? i.content_text
             return FeedEntry(url: u.absoluteString, title: Text.title(i.title ?? "", body: text), date: Dates.parse(i.date_published),
                              author: i.authors?.first?.name ?? i.author?.name, summary: Text.trim(text),
                              image: i.image ?? i.banner_image, content: Text.cap(full))
@@ -192,60 +192,22 @@ enum FeedParser {
         static let maxContent = 60_000
 
         static func cap(_ s: String?) -> String? {
-            guard let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), s.count > 280 else { return nil }
-            return s.count > maxContent ? String(s.prefix(maxContent)) + "…" : s
-        }
-
-        /// HTML to Markdown, with regular expressions (no dependencies):
-        /// paragraphs and line breaks, h1–h4, strong/b, em/i, links, list
-        /// items, blockquotes, inline code and pre blocks. Images, scripts,
-        /// styles and other tags are dropped; entities are decoded.
-        static func markdown(_ html: String) -> String {
-            var s = html
-            func sub(_ pattern: String, _ template: String) {
-                s = s.replacingOccurrences(of: pattern, with: template, options: [.regularExpression, .caseInsensitive])
+            guard let s = s?.trimmingCharacters(in: .whitespacesAndNewlines), HTMLMarkdown.prose(s).count > 280 else { return nil }
+            guard s.count > maxContent else { return s }
+            // Cut between paragraphs, and keep the footnotes the text needs.
+            var blocks = s.components(separatedBy: "\n\n")
+            var notes = Array(blocks.reversed().prefix(while: HTMLMarkdown.isNote).reversed())
+            blocks.removeLast(notes.count)
+            if notes.reduce(0, { $0 + $1.count }) > maxContent / 3 { notes = [] }
+            var room = maxContent - notes.reduce(0) { $0 + $1.count + 2 }
+            var kept: [String] = []
+            for b in blocks {
+                guard b.count + 2 <= room else { break }
+                kept.append(b); room -= b.count + 2
             }
-            sub(#"<(script|style|noscript|iframe|svg)[\s\S]*?</\1>"#, "")
-            // A quote holds paragraphs of its own: convert the inside first,
-            // then quote every line, so "> " never stands alone on a line.
-            if let re = try? NSRegularExpression(pattern: #"<blockquote[^>]*>([\s\S]*?)</blockquote>"#, options: .caseInsensitive) {
-                for m in re.matches(in: s, range: NSRange(s.startIndex..., in: s)).reversed() {
-                    guard let whole = Range(m.range, in: s), let inner = Range(m.range(at: 1), in: s) else { continue }
-                    let quoted = markdown(String(s[inner])).split(separator: "\n", omittingEmptySubsequences: false)
-                        .map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n")
-                    s.replaceSubrange(whole, with: "\n\n" + quoted + "\n\n")
-                }
-            }
-            sub(#"<pre[^>]*>\s*(?:<code[^>]*>)?([\s\S]*?)(?:</code>)?\s*</pre>"#, "\n\n```\n$1\n```\n\n")
-            for level in 1...4 {
-                sub("<h\(level)[^>]*>([\\s\\S]*?)</h\(level)>", "\n\n" + String(repeating: "#", count: min(level + 1, 4)) + " $1\n\n")
-            }
-            // Spaces inside the tags go outside the markers: "<strong>1: </strong>"
-            // must become "**1:** ", because "**1: **" is not Markdown.
-            sub(#"<(strong|b)(?:\s[^>]*)?>(\s*)([\s\S]*?)(\s*)</\1>"#, "$2**$3**$4")
-            sub(#"<(em|i)(?:\s[^>]*)?>(\s*)([\s\S]*?)(\s*)</\1>"#, "$2*$3*$4")
-            s = s.replacingOccurrences(of: "****", with: "")
-            sub(#"<code[^>]*>([\s\S]*?)</code>"#, "`$1`")
-            sub(#"<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)</a>"#, "[$2]($1)")
-            sub(#"<li[^>]*>"#, "\n- ")
-            sub(#"</li>"#, "")
-            sub(#"<br\s*/?>"#, "\n")
-            sub(#"</(p|div|ul|ol|section|article|figure|figcaption|table|tr)>"#, "\n\n")
-            sub(#"<hr[^>]*>"#, "\n\n---\n\n")
-            // Remaining tags go and entities decode. PreviewFetcher.plain folds
-            // all whitespace into one space, so line breaks travel as a mark
-            // that has no other use and come back after.
-            let mark = "\u{1E}"
-            s = PreviewFetcher.plain(s.replacingOccurrences(of: "\n", with: " \(mark) "))
-            s = s.replacingOccurrences(of: " ?\(mark) ?", with: "\n", options: .regularExpression)
-            // Tidy: spaces at line ends, three or more newlines.
-            s = s.replacingOccurrences(of: #"[ \t]+\n"#, with: "\n", options: .regularExpression)
-            s = s.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
-            // Quote every line of a blockquote paragraph.
-            s = s.components(separatedBy: "\n\n").map { block in
-                block.hasPrefix("> ") ? block.split(separator: "\n").map { $0.hasPrefix(">") ? String($0) : "> " + $0 }.joined(separator: "\n") : block
-            }.joined(separator: "\n\n")
-            return s.trimmingCharacters(in: .whitespacesAndNewlines)
+            // One block longer than all the room: cut inside it.
+            if kept.isEmpty { kept = [String(s.prefix(maxContent))] }
+            return (kept + ["…"] + notes).joined(separator: "\n\n")
         }
 
         /// A title for items that have none (Bluesky, Mastodon, many social
@@ -450,7 +412,7 @@ private final class XMLFeed: NSObject, XMLParserDelegate {
                     author: item["dc:creator"] ?? item["author"] ?? item["name"],
                     summary: FeedParser.Text.trim(PreviewFetcher.plain(item["description"] ?? item["summary"] ?? body)),
                     image: firstImage.flatMap { URL(string: $0, relativeTo: url)?.absoluteString },
-                    content: FeedParser.Text.cap(FeedParser.Text.markdown(body))))
+                    content: FeedParser.Text.cap(HTMLMarkdown.convert(body, base: url.absoluteURL))))
             case "link" where !value.isEmpty: link = link ?? value
             default:
                 if !value.isEmpty, item[n] == nil { item[n] = value }

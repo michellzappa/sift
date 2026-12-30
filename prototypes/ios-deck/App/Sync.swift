@@ -32,7 +32,7 @@ func coordinatedCopy(_ from: URL, to: URL) -> Bool {
 }
 
 extension Store {
-    private static let bookmarkKey = "siftFolderBookmark"
+    private static var bookmarkKey: String { ShareInbox.bookmarkKey }
     private static let deviceKey = "seenDeviceID"
 
     static var deviceFile: String {
@@ -105,10 +105,6 @@ extension Store {
 
     func isSeen(_ url: String) -> Bool { seenMarks[url]?.seen ?? false }
 
-    func unseenCount(theme: String) -> Int {
-        deck.items.filter { $0.theme == theme && !isSeen($0.url) }.count
-    }
-
     func setSeen(_ items: [Item], _ seen: Bool, mode: String) {
         let now = Date()
         for item in items where isSeen(item.url) != seen {
@@ -137,6 +133,39 @@ extension Store {
         }
     }
 
+    // MARK: Where you stopped reading (Sift/Storage/Places.swift)
+
+    private static var ownPlacesURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appending(path: "places-own.json")
+    }
+
+    static func loadOwnPlaces() -> Places {
+        var places = Places()
+        if let data = try? Data(contentsOf: ownPlacesURL), let own = Places.decode(data) { places.merge(own, isOwn: true) }
+        return places
+    }
+
+    func setPlace(_ place: Double, for url: String) {
+        guard places.set(place, for: url), let data = places.encodedOwn() else { return }
+        try? data.write(to: Self.ownPlacesURL, options: .atomic)
+        withFolder { writePlaces(data, $0) }
+    }
+
+    private func writePlaces(_ data: Data, _ folder: URL) {
+        let dir = folder.appending(path: Places.folderName, directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? data.write(to: dir.appending(path: Self.deviceFile), options: .atomic)
+    }
+
+    private func syncPlaces(_ folder: URL) {
+        let dir = folder.appending(path: Places.folderName, directoryHint: .isDirectory)
+        for file in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            where file.pathExtension == "json" && file.lastPathComponent != Self.deviceFile {
+            if let data = coordinatedData(file), let marks = Places.decode(data) { places.merge(marks) }
+        }
+        if !places.own.isEmpty, let data = places.encodedOwn() { writePlaces(data, folder) }
+    }
+
     // MARK: The iCloud Drive/Sift folder
 
     /// The user picked iCloud Drive/Sift (or its Deck folder) in Files.
@@ -163,6 +192,10 @@ extension Store {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         if stale, let fresh = try? url.bookmarkData() { UserDefaults.standard.set(fresh, forKey: Self.bookmarkKey) }
         connectedFolder = url.lastPathComponent
+        // The Share extension opens the folder with the same bookmark.
+        if let bookmark = UserDefaults.standard.data(forKey: Self.bookmarkKey), ShareInbox.defaults?.data(forKey: Self.bookmarkKey) != bookmark {
+            ShareInbox.defaults?.set(bookmark, forKey: Self.bookmarkKey)
+        }
         body(url)
         return true
     }
@@ -175,7 +208,7 @@ extension Store {
         let decoder = Self.coder.1
         withFolder { folder in
             // Ask iCloud to bring down anything still in the cloud.
-            for name in ["Deck/deck.json", "seen"] {
+            for name in ["Deck/deck.json", "seen", Places.folderName] {
                 try? fm.startDownloadingUbiquitousItem(at: folder.appending(path: name))
             }
             // The Deck folder replaces the imported deck when it is newer.
@@ -195,6 +228,8 @@ extension Store {
                 for (url, mark) in marks where (merged[url]?.at ?? .distantPast) < mark.at { merged[url] = mark }
             }
             seenMarks = merged
+            syncPlaces(folder)
+            ShareInbox.deliver(to: folder)
             // Today from the Mac.
             if let data = coordinatedData(folder.appending(path: "Deck/today.json")),
                let file = try? decoder.decode(TodayFile.self, from: data) {

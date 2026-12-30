@@ -25,7 +25,7 @@ extension AppModel {
         if id == InstagramReader.sourceID { return "Instagram Saved" }
         if id == TikTokReader.sourceID { return "TikTok" }
         if id == AppModel.xBookmarksSourceID { return "X Bookmarks" }
-        if id == TodayStore.keptSourceID { return "Kept from Today" }
+        if id == TodayStore.keptSourceID { return "Kept" }
         if id.hasPrefix(Self.listPrefix), let f = state.feeds.first(where: { Self.listPrefix + $0.id == id }) { return f.title }
         if let i = state.importedSources.first(where: { LinkImporter.sourcePrefix + $0.id == id }) { return i.name }
         return "Links"

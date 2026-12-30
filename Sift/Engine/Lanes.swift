@@ -54,7 +54,7 @@ enum Lanes {
             if let m = lane.mode, mode(p).rawValue != m { return false }
             if let t = lane.theme, theme(p) != t { return false }
             if !terms.isEmpty {
-                let text = p.title + " " + p.summary + " " + String((p.content ?? "").prefix(3000))
+                let text = p.title + " " + p.summary + " " + String(HTMLMarkdown.prose(p.content ?? "").prefix(3000))
                 if !terms.contains(where: { has(text, $0) }) { return false }
             }
             return true

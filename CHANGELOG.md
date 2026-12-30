@@ -9,6 +9,19 @@ ships this file and shows it in Settings > About and in Sift > Version
 History. Headings are `## X.Y.Z - YYYY-MM-DD`; groups are `### Added`,
 `### Changed` and `### Fixed`.
 
+## 1.9.0 - 2026-12-30
+
+### Added
+- Share to Sift, on the Mac and the iPhone. In Safari or any app with a Share button, choose Sift and then Keep or Follow This Site. On the Mac, turn Sift on first in System Settings, in the list of Sharing extensions.
+- The reader shows pictures, tables, numbered and nested lists, and footnotes. A footnote number jumps to its note.
+- The reader opens where you stopped reading, also on your other device.
+- Each feed shows how long ago it last posted. Sort by Latest Post puts the newest first.
+- In a feed's list, an item that is not in Today says why, such as "Not in Today: feed limit reached".
+
+### Changed
+- Themes no longer show unseen counts. A theme says "3 new today" when new links arrived, and is quiet otherwise.
+- "Kept from Today" is now "Kept". It also holds what you share to Sift.
+
 ## 1.8.9 - 2026-11-22
 
 ### Added

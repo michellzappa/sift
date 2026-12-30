@@ -126,17 +126,6 @@ struct TodayFile: Codable, Sendable {
     var kept: [String]
 }
 
-struct KeptItem: Codable, Hashable, Sendable {
-    var url: String
-    var title: String
-    var date: Date?
-    var kept: Date
-    var feedID: String?
-    var feedTitle: String
-    var summary: String
-    var image: String?
-}
-
 /// Today: vertical cards, about ten. Swipe on = seen (an offered item you
 /// pass is gone). Double-tap = keep (into your library on the Mac). Tap =
 /// open: a video opens on its player and text, a page in Safari inside the app.

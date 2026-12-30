@@ -78,7 +78,7 @@ struct WebPane: View {
 
             if reader, let text = Library.text(for: tab.url) {
                 Divider()
-                ScrollView {
+                ReaderScroll(place: model.places.place(tab.url), onPlace: { model.setPlace($0, for: tab.url) }) {
                     let e = model.library[tab.url]
                     VStack(alignment: .leading, spacing: 0) {
                         ReaderHeader(title: model.archiveRecord(for: tab.url)?.title ?? tab.displayTitle,
@@ -89,6 +89,7 @@ struct WebPane: View {
                     }
                     .readerColumn()
                 }
+                .id(tab.url)
                 .environment(\.openURL, OpenURLAction { url in model.openInApp(url.absoluteString); return .handled })
             } else if let post = model.shownXPost(for: tab.url) {
                 // X posts render natively, from the X API when connected,
