@@ -194,6 +194,9 @@ struct PickWhy: Codable, Hashable, Sendable {
     /// Social proof: your feeds whose posts link to this item.
     var linkedBy: [String]? = nil
     var linkedBonus: Double? = nil
+    /// Shared with you: the friends who sent it.
+    var sentBy: [String]? = nil
+    var sentBonus: Double? = nil
     /// Network dials: the network, its dial when not Normal, what the Mac
     /// learned (-1…1) and the factor on the score.
     var network: String? = nil
@@ -436,13 +439,14 @@ struct AlgorithmView: View {
     var body: some View {
         List {
             Section {
-                Text("score = (fresh × volume × reading + graph + theme + linked + hot) × network").font(.system(.callout, design: .monospaced))
+                Text("score = (fresh × volume × reading + graph + theme + linked + sent + hot) × network").font(.system(.callout, design: .monospaced))
                 row("fresh", "exp(-hours / 36)", "1 when new, about 0.5 after a day")
                 row("volume", "1 / √(posts a day)", "a rare post counts more")
                 row("reading", "1 + 0.8 × affinity", "affinity is -1…1, from what you did with the feed")
                 row("graph", "0.12 × log2(1 + saves)", "a creator you follow in Your Graph, max 0.6")
                 row("theme", "0.15 × shared words", "3 or more words shared with a theme, max 0.6")
                 row("linked", "0.3 × feeds, max 0.9", "your other feeds link to it in their posts this week")
+                row("sent", "0.3 × friends, max 0.9", "friends sent it to you (Shared with You)")
                 row("hot", "0.6 × (feeds − 1)", "the same link in 2 or more of your feeds")
                 row("network", "dial × (1 + 0.3 × learned)", "More 1.5, Normal 1, Less 0.5, Off none; learned from what you open, keep and skip per network")
             } header: { Text("The Today score") } footer: {
@@ -488,6 +492,7 @@ struct AlgorithmView: View {
         case "explore": "New to you"
         case "wildcard": "Random"
         case "linked": "Linked by"
+        case "shared": "Shared with you"
         case "trial": "Trying"
         case "ranked": "Ranked"
         default: ""

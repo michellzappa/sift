@@ -306,7 +306,7 @@ struct YouSettings: View {
 
     private var leaves: some View {
         VStack(alignment: .leading, spacing: 6) {
-            note("Your links, titles, text, themes and notes stay on this Mac. Two things leave it. When Telemetry is on, Sift sends one anonymous report a week: app version, kinds of sources and feeds, rough sizes and switches, never a link, title, theme name or file path (Settings > Telemetry shows it). When you sort, discover themes or ask for Farther suggestions, Sift sends titles, links and short previews to Claude through your own login or API key. Page bodies are never sent for sorting. Sift has no account and no server of its own for your library.")
+            note("Your library is on this Mac, and Sift has no account and no server for it. Two things leave the Mac from here. When Telemetry is on, Sift sends one anonymous report a week: app version, kinds of sources and feeds, rough sizes and switches, never a link, title, theme name or file path (Settings > Telemetry shows it). When you sort, discover themes or ask for Farther suggestions, Sift sends titles, links, short previews, theme names and your theme notes to Claude through your own login or API key. Page bodies are never sent for sorting. The privacy page lists every request.")
             Text(Telemetry.enabled ? "Telemetry is on." : "Telemetry is off.")
                 .font(.callout.weight(.medium))
         }

@@ -16,8 +16,10 @@ struct PickWhyView: View {
                 if why.slot != "dontMiss" {
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                         row("Fresh", String(format: "× %.2f", why.freshness), "\(age) old; halves in about a day")
-                        row("Volume", String(format: "× %.2f", why.volume), String(format: "%@ posts %.1f a day; rarer posts count more", feedTitle, why.postsPerDay))
-                        row("Your reading", String(format: "× %.2f", 1 + 0.8 * why.affinity), affinityText)
+                        if why.slot != "shared" {
+                            row("Volume", String(format: "× %.2f", why.volume), String(format: "%@ posts %.1f a day; rarer posts count more", feedTitle, why.postsPerDay))
+                            row("Your reading", String(format: "× %.2f", 1 + 0.8 * why.affinity), affinityText)
+                        }
                         if why.creatorSaves > 0, let c = why.creator {
                             row("Your Graph", String(format: "+ %.2f", why.creatorBonus), "you saved \(why.creatorSaves) from \(c)")
                         }
@@ -39,6 +41,9 @@ struct PickWhyView: View {
                         }
                         if let names = why.linkedBy, !names.isEmpty {
                             row("Linked", String(format: "+ %.2f", why.linkedBonus ?? 0), "posts in \(names.joined(separator: ", ")) link here")
+                        }
+                        if let names = why.sentBy, !names.isEmpty {
+                            row("Sent", String(format: "+ %.2f", why.sentBonus ?? 0), names.joined(separator: ", ") + " sent you this")
                         }
                         if why.mentions > 1 {
                             row("Hot", String(format: "+ %.2f", why.hotBonus), "in \(why.mentions) of your feeds")
@@ -98,6 +103,7 @@ struct PickWhyView: View {
         case "explore": "New to you: Sift knows little about this feed yet, so it gets one slot to show what it brings."
         case "trial": "Trying for \(why.trial ?? "a theme"): that theme is set to \(ThemeDial(why.dial).title), so Sift tries a few sources for it. Up to \(ThemeDial(why.dial).picks) of their items at a time. Follow the source to keep it; it goes after \(Int(Trials.days)) days otherwise."
         case "linked": "Linked by your feeds: \(why.linkedBy?.count ?? 0) of the feeds you follow link to this in their posts this week, but none carries it as an item. At most \(TodayBuilder.linkedMaxPicks) such picks at a time."
+        case "shared": "Shared with you: a friend sent you this in the last \(Int(TodayBuilder.sharedDays)) days, and no feed of yours carries it. At most \(TodayBuilder.sharedMaxPicks) such picks at a time."
         case "wildcard": "Something different: one item from a feed not in Today yet, picked at random, not by score."
         default: "Ranked by score among unseen items from the last \(Int(TodayBuilder.windowDays)) days."
         }

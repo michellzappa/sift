@@ -20,6 +20,7 @@ struct SafariTab: Identifiable, Hashable, Sendable {
         case "instagram": return "camera"
         case "x": return "bookmark"
         case "kept": return "star"
+        case SharedReader.sourceID: return "person.2"
         default: return "iphone"
         }
     }

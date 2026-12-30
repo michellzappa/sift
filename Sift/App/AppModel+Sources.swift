@@ -15,7 +15,7 @@ extension AppModel {
     var isAll: Bool { state.deviceID == Self.allSourcesID }
 
     /// Sources that are lists, not open tabs: nothing to close on a phone.
-    var isSavedList: Bool { isReadingList || isInstagram || isTikTok || isXBookmarks || isKept || currentImport != nil || currentList != nil }
+    var isSavedList: Bool { isReadingList || isInstagram || isTikTok || isShared || isXBookmarks || isKept || currentImport != nil || currentList != nil }
 
     /// A source's name for titles: "Safari · MZ Air", "Instagram Saved".
     func sourceTitle(_ id: String) -> String {
@@ -24,6 +24,7 @@ extension AppModel {
         if id == ReadingListReader.sourceID { return "Reading List" }
         if id == InstagramReader.sourceID { return "Instagram Saved" }
         if id == TikTokReader.sourceID { return "TikTok" }
+        if id == SharedReader.sourceID { return "Shared with You" }
         if id == AppModel.xBookmarksSourceID { return "X Bookmarks" }
         if id == TodayStore.keptSourceID { return "Kept" }
         if id.hasPrefix(Self.listPrefix), let f = state.feeds.first(where: { Self.listPrefix + $0.id == id }) { return f.title }

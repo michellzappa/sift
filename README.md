@@ -121,6 +121,11 @@ Sift reads every saved source read-only.
   Download your data and ask for JSON. Then choose the zip in Settings >
   Inputs. Sift reads each video's caption, author and cover from its public
   page and does not sign in.
+- Shared with You: the posts, reels and videos friends sent you in direct
+  messages, from the same Instagram and TikTok exports. It is off until you
+  turn it on in Settings > Inputs. Sift keeps the link, the sender's name
+  and the date, and no message text. The Instagram export must include
+  Messages and Personal information. Message requests are left out.
 - X bookmarks, with the optional X API connection. See [X posts](#x-posts).
 - YouTube Watch Later and playlists from a Google Takeout export of
   "YouTube and YouTube Music". Import the zip with File > Import Links File.
@@ -587,8 +592,8 @@ library. Settings > Intelligence > Add to Claude Code runs
 Nothing about your library goes to a Sift server. These requests leave the
 Mac:
 
-- To Claude, through your login or key: titles, addresses, short previews
-  and theme names, for themes and sorting. Farther sends one theme's name,
+- To Claude, through your login or key: titles, addresses, short previews,
+  theme names and your theme notes, for themes and sorting. Farther sends one theme's name,
   summary, history, newest titles and creators, and shows you the exact
   text.
 - To each site: one request for its page, for the preview and the library.
@@ -605,6 +610,10 @@ Mac:
 - To X, only when you connect your own X developer app.
 - To Starlings, only when you send a link there.
 - To Apple's iCloud Drive: the files that the iPhone app reads and writes.
+  With Shared with You on, that includes the names of the friends who sent
+  a link.
+- To Apple's speech service: the sound of a video in a language that macOS
+  cannot transcribe on the Mac.
 - To Sift's diagnostics, once a week: an anonymous report with the app and
   macOS version, which kinds of source and destination you use, which
   switches are on, and rough sizes such as "100-999 links". It has no link,
@@ -639,7 +648,7 @@ keeps with its size, and what leaves the Mac.
 | How It Works | The diagram of Sift |
 | Algorithm | The Today formula with live numbers, today's picks by score, the network dials, what Sift learns from you, each feed's standing, Your Graph, and where AI is used |
 | You | What Sift knows about you beyond your themes: where your saves come from, when and how you read, which feeds you finish or skip, how your themes rose or fell, every file Sift keeps, and what leaves your Mac. Export as JSON. |
-| Inputs | Every source with its status: Safari, Reading List, Chrome, the Instagram and TikTok exports, X, feeds, who you follow, Downloads watching, Bluesky and Mastodon sign-in, imported files |
+| Inputs | Every source with its status: Safari, Reading List, Chrome, the Instagram and TikTok exports, Shared with You, X, feeds, who you follow, Downloads watching, Bluesky and Mastodon sign-in, imported files |
 | Library | What Sift saves on this Mac: page text, transcripts, Instagram images, the size on disk |
 | Outputs | Destinations, exporters, the iPhone close list and its Shortcut |
 | Intelligence | Claude Code or an API key, the on-device model switches, `sift-mcp`, Claude's recent actions |
@@ -730,7 +739,8 @@ writes them to `docs/images/`.
 ## Limitations
 
 - Instagram, TikTok and X posts reach Sift only through the exports you
-  download. Their new posts never reach Today.
+  download. Their new posts never reach Today, except what friends sent you
+  when Shared with You is on.
 - Sift cannot close Safari tabs from the Mac; closing goes through the
   iPhone Shortcut. Chrome tabs close directly.
 - Sift cannot remove items from the Reading List or from imported files.
@@ -747,6 +757,8 @@ writes them to `docs/images/`.
 - [How Sift ranks](docs/how-sift-ranks.md): Today's ranking in words, then
   every number.
 - [Claude tools (sift-mcp)](docs/mcp.md): every tool Claude can call.
+- [Privacy policy](https://centaur-labs.io/apps/sift/privacy): what leaves
+  your devices and who gets it
 - [Privacy and diagnostics](docs/telemetry.md): the weekly report, field
   by field.
 - [Decision: multisocial](docs/adr/0001-multisocial.md): why Sift reads

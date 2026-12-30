@@ -114,6 +114,7 @@ extension AppModel {
         if id == "reading-list" || id == ReadingListReader.sourceID { return "Reading List" }
         if id == "instagram" || id == InstagramReader.sourceID { return "Instagram Saved" }
         if id == TikTokReader.sourceID { return "TikTok" }
+        if id == SharedReader.sourceID { return "Shared with You" }
         if id == "x" || id == AppModel.xBookmarksSourceID { return "X Bookmarks" }
         if id == TodayStore.keptSourceID { return "Kept" }
         if id.hasPrefix(Self.listPrefix) {

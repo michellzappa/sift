@@ -78,6 +78,9 @@ final class AppModel {
     var isFetchingTikTok = false
     var tiktokProgress: (done: Int, total: Int) = (0, 0)
     var tiktokTried = Set<String>()
+    // Shared with you (AppModel+Shared)
+    var shared: SharedStore? = SharedStore.load()
+    var isReadingShared = false
 
     // Imports
     private(set) var importCounts: [String: Int] = [:]
@@ -292,12 +295,16 @@ final class AppModel {
             let tiktok = tiktokItems()
             tiktokCount = tiktok.count
             if isTikTok && tiktok.isEmpty { state.deviceID = nil }
+            refreshShared()
+            let fromFriends = sharedTabs()
+            if isShared && fromFriends.isEmpty { state.deviceID = nil }
             let lists = myLists.map { ($0, listTabs($0)) }
             if state.deviceID?.hasPrefix(Self.listPrefix) == true, currentList == nil { state.deviceID = nil }
             // Unique links across every source, for the All Sources label.
             var everyURL = Set(readingItems.map(\.tab.url))
             everyURL.formUnion(instagram.map(\.tab.url))
             everyURL.formUnion(tiktok.map(\.tab.url))
+            everyURL.formUnion(fromFriends.map(\.url))
             for (_, tabs) in lists { everyURL.formUnion(tabs.map(\.url)) }
             everyURL.formUnion(xBookmarkTabs().map(\.url))
             importCounts = [:]
@@ -333,6 +340,7 @@ final class AppModel {
                 add(reading.map(\.tab), "reading-list")
                 add(instagram.map(\.tab), "instagram")
                 add(tiktok.map(\.tab), "tiktok")
+                add(fromFriends, SharedReader.sourceID)
                 for (feed, tabs) in lists { add(tabs, Self.listPrefix + feed.id) }
                 add(xBookmarkTabs(), "x")
                 add(keptTabs(), TodayStore.keptSourceID)
@@ -358,6 +366,8 @@ final class AppModel {
                 tabs = profile.tabs
             } else if let list = currentList {
                 tabs = lists.first { $0.0.id == list.id }?.1 ?? []
+            } else if isShared {
+                tabs = fromFriends
             } else if isTikTok {
                 tabs = tiktok.map(\.tab)
                 for item in tiktok where previews[item.tab.url] == nil {

@@ -48,6 +48,11 @@ struct ThemesView: View {
                         NavigationLink {
                             LinkList(title: "All Unseen", items: store.deck.items, unseenOnly: true)
                         } label: { Label("All Unseen", systemImage: "circle.inset.filled") }
+                        if !store.shared.isEmpty {
+                            NavigationLink {
+                                LinkList(title: "Shared with You", items: store.shared, unseenOnly: false)
+                            } label: { Label("Shared with You", systemImage: "person.2") }
+                        }
                         Button { showDeck = true } label: { Label("Review Deck", systemImage: "rectangle.stack") }
                         NavigationLink { CreatorGraphView() } label: { Label("Your Graph", systemImage: "person.2") }
                         NavigationLink { PeopleListView() } label: { Label("People", systemImage: "person.crop.rectangle.stack") }

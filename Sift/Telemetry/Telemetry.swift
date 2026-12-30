@@ -76,6 +76,8 @@ enum Telemetry {
     static let schemaVersion = 1
     static let defaultEndpoint = "https://sift-telemetry.envisioning.workers.dev/v1/batches"
     static let communityURL = URL(string: "https://sift-telemetry.envisioning.workers.dev/community")!
+    /// What leaves the Mac and the iPhone, and who gets it (issue #56).
+    static let privacyURL = URL(string: "https://centaur-labs.io/apps/sift/privacy")!
     static let contractURL = URL(string: "https://github.com/michellzappa/sift/blob/main/docs/telemetry.md")!
 
     private static let secretService = "app.sift.telemetry"

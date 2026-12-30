@@ -72,7 +72,7 @@ struct Muted: Codable, Hashable, Sendable {
 /// How a pick got its place: every factor of the score, so the reader can
 /// check the ranking (owner, 2026-11-17: "show the algorithm").
 struct PickWhy: Codable, Hashable, Sendable {
-    /// dontMiss, ranked, fill, explore or wildcard.
+    /// dontMiss, ranked, fill, explore, trial, linked, shared or wildcard.
     var slot: String
     var hoursOld: Double
     /// exp(-hours / 36): 1 when new, 0.5 after about a day.
@@ -108,6 +108,9 @@ struct PickWhy: Codable, Hashable, Sendable {
     /// Social proof: your feeds whose posts link to this item.
     var linkedBy: [String]? = nil
     var linkedBonus: Double? = nil
+    /// Shared with you: the friends who sent it, and the lift for them.
+    var sentBy: [String]? = nil
+    var sentBonus: Double? = nil
     /// Network dials (Engine/NetworkDial.swift): the pick's network, its
     /// dial when not Normal, what Sift learned (-1…1) and the factor on
     /// the score (dial × (1 + 0.3 × learned)).
@@ -201,7 +204,25 @@ enum TodayBuilder {
         var networkOf: [String: Network] = [:]
         var networkDials: [Network: NetworkDial] = [:]
         var networkLearned: [Network: Double] = [:]
+        /// Shared with you: what friends sent, newest first. Empty when it is off.
+        var shared: [Shared] = []
     }
+
+    /// Shared with you: a link friends sent, with what its row needs.
+    struct Shared {
+        var url, title, summary: String
+        var image: String?
+        var by: [String]
+        var date: Date
+    }
+
+    /// The feed id of a pick that friends sent; no feed carries it.
+    static let sharedFeedID = "shared"
+    static let sharedMaxPicks = 2
+    static let sharedDays: Double = 30
+    static let sentBonusEach = 0.3
+    static let sentMaxBonus = 0.9
+    static func sentBonus(_ friends: Int) -> Double { min(Double(friends) * sentBonusEach, sentMaxBonus) }
 
     /// The network factor on a score: the dial × (1 + 0.3 × learned).
     static func networkFactor(_ dial: NetworkDial, learned: Double) -> Double {
@@ -397,6 +418,7 @@ enum TodayBuilder {
             }
         }
         let linkedMap = linked(input, now: now)
+        let sentBy = Dictionary(input.shared.map { (URLKey.normalize($0.url), $0.by) }, uniquingKeysWith: { a, _ in a })
         // Cross-posts: a person's post that only points to their own item on
         // another platform (a Bluesky post for a new video) is left out; the
         // item itself stays.
@@ -413,7 +435,7 @@ enum TodayBuilder {
         let themeWords: [(name: String, words: Set<String>)] = input.themes.map { ($0.name, words($0.name + " " + $0.summary)) }
 
         struct Candidate { var pick: TodayPick; var score: Double; var priority: FeedPriority; var strong: Bool; var mentions: Int; var mode: ReadingMode; var older: Bool
-                           var linked = false; var trial: String? = nil
+                           var linked = false; var shared = false; var trial: String? = nil
                            /// Unseen picks its feed may have; Less networks: 1, no extra slots.
                            var cap: Int = TodayBuilder.perFeed; var less = false }
         var must: [TodayPick] = []
@@ -513,6 +535,14 @@ enum TodayBuilder {
                     pick.reason = linkedReason(names)
                     strong = true
                 }
+                // Shared with you: friends sent the same link.
+                if let by = (keysOf[e.url] ?? [key]).lazy.compactMap({ sentBy[$0] }).first {
+                    why.sentBy = by
+                    why.sentBonus = sentBonus(by.count)
+                    score += sentBonus(by.count)
+                    pick.reason = SharedLink.reason(by)
+                    strong = true
+                }
                 let mentions = (keysOf[e.url] ?? [key]).reduce(into: Set<String>()) { $0.formUnion(feedsPerURL[$1] ?? []) }.count
                 why.mentions = mentions
                 if mentions > 1 {
@@ -585,12 +615,39 @@ enum TodayBuilder {
                                         mode: input.mode(pick), older: false, linked: true, less: netDial == .less))
         }
 
+        // Shared with you: links friends sent that no feed carries. Their own
+        // place, at most `sharedMaxPicks`; more friends and newer first.
+        for s in input.shared where !input.snoozed && s.date >= now.addingTimeInterval(-sharedDays * 86_400) {
+            guard !keptURLs.contains(s.url), !input.isSeen(s.url), seenURL.insert(URLKey.normalize(s.url)).inserted,
+                  !isMutedStory(url: s.url, title: s.title, summary: s.summary, muted: input.muted, now: now) else { continue }
+            let network = Network.of(url: s.url)
+            let netDial = input.networkDials[network] ?? .normal
+            guard netDial != .off else { continue }
+            let netLearned = input.networkLearned[network] ?? 0
+            let netFactor = networkFactor(netDial, learned: netLearned)
+            let hours = max(now.timeIntervalSince(s.date) / 3600, 0)
+            let bonus = sentBonus(s.by.count)
+            var why = PickWhy(slot: "shared", hoursOld: hours, freshness: exp(-hours / 36), postsPerDay: 0, volume: 1, affinity: 0,
+                              theme: nil, themeWords: 0, themeBonus: 0, mentions: 0, hotBonus: 0, creator: nil, creatorSaves: 0,
+                              creatorBonus: 0, score: applyNetwork(exp(-hours / 36) + bonus, factor: netFactor),
+                              network: network.rawValue, networkDial: netDial == .normal ? nil : netDial.rawValue,
+                              networkLearned: netLearned, networkFactor: netFactor)
+            why.sentBy = s.by
+            why.sentBonus = bonus
+            var pick = TodayPick(url: s.url, title: s.title, date: s.date, feedID: sharedFeedID, feedTitle: "Shared with You",
+                                 summary: s.summary, image: s.image, reason: SharedLink.reason(s.by))
+            pick.why = why
+            candidates.append(Candidate(pick: pick, score: why.score, priority: .normal, strong: true, mentions: 0,
+                                        mode: input.mode(pick), older: false, shared: true, less: netDial == .less))
+        }
+
         must.sort { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
         // Hot first (most feeds, then score), then the rest by score.
         candidates.sort { ($0.mentions > 1 ? $0.mentions : 0, $0.score) > ($1.mentions > 1 ? $1.mentions : 0, $1.score) }
         var picks = must
         var perFeedCount: [String: Int] = [:]
         var linkedPicks = 0
+        var sharedPicks = 0
         // Tried sources (theme dials): their own places, at most the dial's
         // count per theme and one per source, newest window first.
         var trialPerTheme: [String: Int] = [:]
@@ -612,6 +669,12 @@ enum TodayBuilder {
                 // Social proof picks have their own cap, not the feed's.
                 guard linkedPicks < linkedMaxPicks else { continue }
                 linkedPicks += 1
+                picks.append(c.pick)
+                continue
+            }
+            if c.shared {
+                guard sharedPicks < sharedMaxPicks else { continue }
+                sharedPicks += 1
                 picks.append(c.pick)
                 continue
             }
@@ -647,7 +710,7 @@ enum TodayBuilder {
         // Exploration and the wildcard, once per mode, so each tab gets them.
         for mode in ReadingMode.allCases where !input.snoozed {
             // Less networks get no extra slots.
-            let pool = candidates.filter { $0.mode == mode && !$0.older && !$0.linked && $0.trial == nil && !$0.less }
+            let pool = candidates.filter { $0.mode == mode && !$0.older && !$0.linked && !$0.shared && $0.trial == nil && !$0.less }
             // Exploration: the newest item of a feed Sift has little evidence on.
             if let explore = pool.first(where: { c in !picks.contains { $0.url == c.pick.url } && c.priority == .normal
                 && (input.evidence[c.pick.feedID] ?? 0) < 3 && perFeedCount[c.pick.feedID] == nil }) {
@@ -671,7 +734,7 @@ enum TodayBuilder {
         }
 
         let used = Set(picks.map(\.url))
-        for c in candidates where !c.linked && c.trial == nil && !used.contains(c.pick.url) {
+        for c in candidates where !c.linked && !c.shared && c.trial == nil && !used.contains(c.pick.url) {
             leftOut[c.pick.url] = if let t = c.pick.why?.mutedTheme { "you asked for less about \(t)" }
                 else if c.older { "older than \(Int(windowDays)) days" }
                 else if c.priority == .best && !c.strong { "Best Only, and nothing made it stand out" }
@@ -683,10 +746,12 @@ enum TodayBuilder {
 
     /// Picks from the last update that still belong: their feed is still
     /// followed and in Today, and they are inside the window (Don't Miss
-    /// items: 14 days).
-    static func stillCurrent(_ picks: [TodayPick], feeds: [Feed], now: Date = Date()) -> [TodayPick] {
+    /// items: 14 days). What friends sent stays 30 days while `shared` (the
+    /// links Sift holds now) still has it.
+    static func stillCurrent(_ picks: [TodayPick], feeds: [Feed], shared: Set<String> = [], now: Date = Date()) -> [TodayPick] {
         let byID = Dictionary(feeds.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         return picks.filter { p in
+            if p.feedID == sharedFeedID { return shared.contains(p.url) && (p.date ?? now) >= now.addingTimeInterval(-sharedDays * 86_400) }
             guard let feed = byID[p.feedID], feed.enabled, feed.priority != FeedPriority.off.rawValue else { return false }
             let days = feed.priority == FeedPriority.must.rawValue ? mustWindowDays : p.fill == true ? fillWindowDays : windowDays
             return (p.date ?? now) >= now.addingTimeInterval(-days * 86_400)

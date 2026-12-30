@@ -49,6 +49,7 @@ extension AppModel {
         if isReadingList { return "reading-list" }
         if isInstagram { return "instagram" }
         if isTikTok { return "tiktok" }
+        if isShared { return SharedReader.sourceID }
         if isXBookmarks { return "x" }
         if let list = currentList { return Self.listPrefix + list.id }
         if let profile = currentChrome { return profile.id }
@@ -61,6 +62,8 @@ extension AppModel {
     private var loadedSourceKeys: Set<String> {
         guard isAll else { return [currentSourceKey] }
         var keys: Set<String> = ["reading-list", "instagram", "tiktok", "x"]
+        // Not while the exports are being read: the list is not there yet.
+        if !isReadingShared { keys.insert(SharedReader.sourceID) }
         if let phone = devices.first { keys.insert("tabs:\(phone.id)") }
         for p in chromeProfiles { keys.insert(p.id) }
         for s in state.importedSources { keys.insert(LinkImporter.sourcePrefix + s.id) }

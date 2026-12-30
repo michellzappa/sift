@@ -213,6 +213,8 @@ extension AppModel {
             refreshTrials()
             // Settings > You for the iPhone, once a day.
             await writeProfileForPhone()
+            // What friends sent, with the captions and covers fetched since.
+            writeSharedForPhone()
         }
         // Meaning on this Mac for links and recent feed items (trails, Today).
         refreshEmbeddings()
